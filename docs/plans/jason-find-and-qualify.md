@@ -182,7 +182,7 @@ Replace the single background thread in searches.py with a worker that runs rows
 
 ## Phase 3: outreach v2 (weeks 5–7)
 
-Phase 3 ends when the outreach domain is warmed up, 100 emails have gone out from it, and spam complaints stay under 0.1% in Google Postmaster Tools. Start the domain warm-up (see Non-code tasks) during Phase 1, because it takes 2–3 weeks anyway.
+Phase 3 ends when the outreach inbox (one separate Gmail account to start) is warmed up, 100 emails have gone out from it, and bounces and complaints stay low (under 0.1% in Google Postmaster Tools once there's a domain). Start the warm-up (see Non-code tasks) during Phase 1, because it takes 2–3 weeks anyway.
 
 ### Step 1: send from any inbox, with DNS checks (2 days)
 
@@ -190,7 +190,7 @@ Phase 3 ends when the outreach domain is warmed up, 100 emails have gone out fro
 Read CLAUDE.md, docs/TRACKS.md and docs/CONTRACTS.md first. Branch jason: git fetch origin, merge origin/main, run tests.
 
 1. New migration (next free number): inboxes(id, address, provider 'gmail' or 'smtp', smtp_host, smtp_port, warmup_started, daily_cap, spf_ok, dkim_ok, dmarc_ok, checked_at). The current Gmail account becomes the first row.
-2. SMTP sending next to the Gmail API (Zoho Mail and Google Workspace both work over SMTP with an app password). Passwords live in .env or the Windows credential store via keyring, never in the database or config.toml.
+2. SMTP sending next to the Gmail API (Google Workspace and most other providers work over SMTP with an app password; don't target Zoho or Proton, whose terms ban unsolicited or bulk email). Passwords live in .env or the Windows credential store via keyring, never in the database or config.toml.
 3. Before an inbox may send, check its domain with dnspython: SPF includes the provider, a DKIM record exists for the provider's selector, DMARC exists (p=none is fine to start). Show the result and the exact record to add on an Inboxes page (its own web/inboxes.py, linked from Settings).
 4. Warm-up caps, the sending window, the bounce pause and the single-sender lease apply per inbox. Replies are read from whichever inbox sent the first email.
 5. Offline tests with a fake SMTP server and mocked DNS. Ruff and full suite pass. Commit, push, PR, merge when green.
@@ -285,14 +285,19 @@ Let pitch templates carry two variants of the subject line or first sentence. As
 
 ## Non-code tasks
 
-Start the outreach domain this week. Warm-up takes 2–3 weeks, and Phase 3 depends on it.
+Start the outreach inbox this week. Warm-up takes 2–3 weeks, and Phase 3 depends on it.
 
-- [ ] Buy a separate outreach domain, never your main studio domain: the studio name plus a word, as a .in or .com (about ₹800–1,000 a year).
-- [ ] Create one mailbox on it: Zoho Mail Lite (about ₹59 per user a month) or Google Workspace Business Starter (about ₹270 per user a month), both before GST. Check current prices on their sites.
-- [ ] Add SPF, DKIM and DMARC records at your domain registrar. Start DMARC at `p=none`.
-- [ ] Register the domain in Google Postmaster Tools.
+- [ ] Create one separate Gmail account used only for outreach (free), and connect it with `leadscout gmail-login`. Never add more Gmail accounts to send more.
+- [ ] Every week: run `leadscout gmail-login` again. Logins made while the Google login setup is in Testing mode expire after 7 days.
 - [ ] Warm up at the existing caps: 15 emails a day in week 1, 30 in week 2, 50 from week 3, to real leads only. Send plain-text emails with one link each.
 - [ ] Phase 1 gate check: pick one Goa locality, search it, and print 5 audit reports to take on a visit.
+
+Optional, later: an own outreach domain.
+
+- [ ] Buy a separate outreach domain, never your main studio domain: the studio name plus a word, as a .in or .com (about ₹800–1,000 a year).
+- [ ] Create one mailbox on it with Google Workspace Business Starter (about ₹270 per user a month before GST; check the current price). Choose "Internal" in the Google login setup so logins don't expire. Not Zoho Mail or Proton: their terms ban unsolicited or bulk email.
+- [ ] Add SPF, DKIM and DMARC records at your domain registrar. Start DMARC at `p=none`.
+- [ ] Register the domain in Google Postmaster Tools.
 
 ## When something goes wrong
 
