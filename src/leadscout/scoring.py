@@ -224,7 +224,8 @@ def score_all(con, cfg, only: str | None = None) -> dict:
     found = findings.latest(con, only)
     weights, home = sc["weights"], cfg.sender.get("city") or ""
     viewed = _demo_viewed(con)
-    replied = {bid for (bid,) in con.execute("select distinct business_id from replies where business_id is not null")}
+    # A real reply only: bounces and opt-outs are stored in replies too.
+    replied = {bid for (bid,) in con.execute("select distinct business_id from replies where kind = 'replied' and business_id is not null")}
     leads = []
     for r in rows:
         if only and r["id"] != only:

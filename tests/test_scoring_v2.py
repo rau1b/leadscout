@@ -231,3 +231,43 @@ def test_lead_page_shows_four_bars(con):
     for label in ("Fit", "Need", "Reach", "Intent"):
         assert f'aria-label="{label}: ' in page
     assert 'style="width: 100%"' in page and "<li>No website at all</li>" in page
+
+
+# ---- review follow-ups ---------------------------------------------------------------------------
+
+def test_bounces_and_opt_outs_add_no_intent(con):
+    for bid, kind in (("bounced", "bounced"), ("optout", "opted_out"), ("real", "replied")):
+        _lead(con, bid)
+        con.execute("insert into replies (gmail_id, business_id, kind) values (?, ?, ?)", (f"g-{bid}", bid, kind))
+    con.commit()
+    scoring.score_all(con, _cfg())
+    assert _scores(con, "bounced")["intent"] == 0 and _scores(con, "optout")["intent"] == 0
+    assert _scores(con, "real")["intent"] == 50
+
+
+def test_pitch_jobs_carry_only_need_reasons(con, monkeypatch):
+    from leadscout import emailcheck
+    from leadscout.enrich import places
+    from leadscout.pitch import jobs
+
+    _lead(con, "a", phone_type="mobile", confidence=0.95, domain_expires="2026-12-01")
+    con.execute("update businesses set emails = '[\"owner@a.in\"]' where id = 'a'")
+    con.execute("insert into source_records (business_id, source, source_id, fetched_at) values ('a', 'google', 'ChIJ-a', 'x')")
+    _demo(con, "a", True)
+    con.execute("insert into replies (gmail_id, business_id, kind) values ('g1', 'a', 'replied')")
+    con.commit()
+    monkeypatch.setattr(emailcheck, "best_email", lambda candidates, site="": candidates[0])
+    monkeypatch.setattr(places, "enabled", lambda cfg: True)
+    monkeypatch.setattr(places, "details", lambda con, cfg, pid: {"userRatingCount": REVIEWS, "businessStatus": "OPERATIONAL"})
+    cfg = _cfg()
+    scoring.score_all(con, cfg)
+    s = _scores(con, "a")
+    assert all(s["reasons"][k] for k in ("fit", "reach", "intent"))  # every other part has reasons to leak
+    con.execute("update leads set status = 'new'")  # replied leads aren't pitched; this checks what a job would carry
+    con.commit()
+    jobs.prepare_jobs(con, cfg, 10)
+    lead = json.loads(jobs.jobs_path().read_text(encoding="utf-8"))["leads"][0]
+    assert lead["reasons"] == ["No website at all"] == s["reasons"]["need"]
+    text = json.dumps(lead)
+    for why in s["reasons"]["fit"] + s["reasons"]["reach"] + s["reasons"]["intent"]:
+        assert why not in text
