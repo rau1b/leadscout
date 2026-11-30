@@ -61,6 +61,10 @@ Website classes: none, social_only, directory_only, dead_google_site (business.s
 
 The total is their weighted mean (`[scoring.weights]`, defaults in `config.py`) and goes into `leads.score`, so `min_score`, pitch selection and the Leads list work as before. The four parts, the reasons and the weights version go into `scores`, one row per business. A lead with Need 0 is excluded ("Nothing measured to fix"). Google's numbers are never stored, only reasons like "Well reviewed on Google".
 
+## Printable audit report
+
+The lead page's "Print report" link opens `/leads/<id>/report` (`web/report.py`): one A4 page to hand over on a visit, made only from stored facts. It shows up to 5 of the most severe findings in plain words with their measured values, the "before" screenshot (C2) when there is one, a locality line ("7 of 10 dentists in Panaji that we checked have a working website", only when at least 5 were checked, never naming anyone), how and when it was measured, your [sender] details, and a QR code to the lead's live demo (C1) or your portfolio. The page is self-contained (fonts, screenshot and QR inline): use the browser's Print, then Save as PDF. Leads who opted out get no report.
+
 ## Findings and screenshots
 
 Each audit adds an `audit_runs` row (PageSpeed performance, SEO, accessibility and best-practices scores; LCP, CLS and INP from real-user field data when Google has it) and one `findings` row per failed check: a stable code, severity 3/2/1 (no working site or unusable on a phone / a problem a customer would notice / nice to fix), the measured value and where it was seen. A passed check writes nothing. `audits` stays the latest summary per business. The checks live in `audit/findings.py` (`build()` is pure); pitches, scoring, the pitch number check and the lead page's Findings panel all read findings.

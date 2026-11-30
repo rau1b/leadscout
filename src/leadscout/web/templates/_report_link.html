@@ -1,0 +1,4 @@
+{# The printable one-page audit report (web/report.py). Never offered for a lead who said no. #}
+{% if report_allowed(r.id) %}
+<div class="bar"><a class="btn quiet small" href="/leads/{{ r.id }}/report" target="_blank" rel="noopener">Print report</a></div>
+{% endif %}
