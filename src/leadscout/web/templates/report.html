@@ -41,6 +41,7 @@ footer { margin-top: auto; padding-top: 5mm; border-top: 3px double var(--bordea
 .qr { text-align: center; font-size: 9pt; color: var(--muted); }
 .qr svg { display: block; width: 26mm; height: 26mm; margin: 0 auto 1mm; }
 .qr svg path { fill: var(--bordeaux); }
+.not-ready { margin: 0; padding: 3mm 4mm; border: 2px solid var(--danger); border-radius: 6px; color: var(--danger); background: #FBE3DF; }
 .print { position: fixed; top: 12px; right: 12px; font: 600 15px Mukta, sans-serif; color: #fff; background: var(--bordeaux);
          border: 0; border-radius: 6px; padding: 8px 18px; cursor: pointer; }
 .print:hover { background: var(--wine); }
@@ -53,7 +54,7 @@ footer { margin-top: auto; padding-top: 5mm; border-top: 3px double var(--bordea
 </style>
 </head>
 <body>
-<button type="button" class="print" onclick="window.print()">Print</button>
+{% if not not_ready %}<button type="button" class="print" onclick="window.print()">Print</button>{% endif %}
 <article class="sheet">
   <header>
     <p class="kicker">Website check</p>
@@ -96,12 +97,16 @@ footer { margin-top: auto; padding-top: 5mm; border-top: 3px double var(--bordea
   </div>
 
   <footer>
+    {% if not_ready %}
+    <p class="not-ready" role="alert"><strong>Not ready to print:</strong> {{ not_ready }}</p>
+    {% else %}
     <div class="studio">
       {% if sender.name %}<p class="name">{{ sender.name }}</p>{% endif %}
       {% if sender.business %}<p>{{ sender.business }}{% if sender.city %}, {{ sender.city }}{% endif %}</p>{% endif %}
       {% if sender.phone %}<p>{{ sender.phone }}</p>{% endif %}
       {% if sender.email %}<p>{{ sender.email }}</p>{% endif %}
     </div>
+    {% endif %}
     {% if qr_svg %}
     <div class="qr">{{ qr_svg|safe }}{{ qr_label }}</div>
     {% endif %}

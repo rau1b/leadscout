@@ -1,6 +1,7 @@
 """Settings from config.toml and .env in the project folder (the folder you run leadscout from)."""
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -88,13 +89,31 @@ def load() -> Config:
         return Config(tomllib.load(f))
 
 
+PLACEHOLDERS = ("xxx", "yourname", "your name", "your studio", "example.")
+
+
+def _placeholder(key: str, value, example) -> bool:
+    """A [sender] value nobody should be signed with: the example's own, a template word, or a phone/email that can't be real."""
+    v = str(value or "").strip()
+    if not v:
+        return False  # blank ones are left out of the signature
+    if v == example or any(p in v.lower() for p in PLACEHOLDERS):
+        return True
+    if key == "phone":
+        return len(re.sub(r"\D", "", v)) < 10
+    if key == "email":
+        return "." not in v.rpartition("@")[2]
+    return False
+
+
 def sender_problem(cfg: Config) -> str | None:
-    """Why pitches can't be drafted or sent yet (they'd be signed "Your Name"), or None if [sender] is filled in."""
+    """Why pitches can't be drafted or sent yet (they'd be signed "Your Name"), or None if [sender] is filled in.
+    Drafting, sending, the printed report and demo publishing all check this."""
     if not (home() / "config.toml").exists():
         return "config.toml is missing. Run `leadscout init`, then fill in the [sender] section with your details."
     with open(EXAMPLE, "rb") as f:
         example = tomllib.load(f)["sender"]
-    left = [k for k in ("name", "business", "phone", "email", "portfolio") if cfg.sender.get(k) == example.get(k)]
+    left = [k for k in ("name", "business", "phone", "email", "portfolio") if _placeholder(k, cfg.sender.get(k), example.get(k))]
     if left:
-        return f"config.toml still has the example [sender] values for: {', '.join(left)}. Put your own details there first."
+        return f"config.toml still has placeholder [sender] values for: {', '.join(left)}. Put your own details there first."
     return None

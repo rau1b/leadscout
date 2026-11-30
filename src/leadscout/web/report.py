@@ -136,7 +136,7 @@ def facts(con, business_id: str) -> dict:
         "b": b, "run": run, "checked_on": longdate(run["finished_at"] or run["started_at"]), "items": items(found),
         "site_class": a["site_class"],
         "screenshot": screenshot_uri(a["screenshot_path"]), "locality": locality(con, b), "qr": qr_target(con, business_id, cfg),
-        "sender": cfg.sender,
+        "sender": cfg.sender, "not_ready": config.sender_problem(cfg),  # never print a report signed with placeholders
     }
 
 
