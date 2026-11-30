@@ -120,6 +120,7 @@
       </dl>
       {% include "_google_button.html" %}
       {% include "_report_link.html" %}
+      {% include "_site_verdict.html" %}
       {% if r.status in ('new', 'drafted', 'approved', 'excluded') %}
       <form method="post" action="/leads/{{ r.id }}/hide" class="bar">
         <button class="btn quiet small">Wrong category, hide</button>

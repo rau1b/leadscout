@@ -1,0 +1,9 @@
+{# Your call on whether a working site is really theirs (web/site_verdict.py). It always wins over the automatic check. #}
+{% if r.site_class == 'real' %}{% set v = site_verdict(r.id) %}
+<form method="post" action="/leads/{{ r.id }}/site-verdict" class="bar">
+  {% if v %}<span class="hint">You marked: {{ 'their website' if v == 'theirs' else 'not their website' }}.</span>{% endif %}
+  {% if v != 'theirs' %}<button class="btn quiet small" name="verdict" value="theirs">Their website</button>{% endif %}
+  {% if v != 'not_theirs' %}<button class="btn quiet small" name="verdict" value="not_theirs">Not their website</button>{% endif %}
+  {% if v %}<button class="btn quiet small" name="verdict" value="clear">Clear</button>{% endif %}
+</form>
+{% endif %}
