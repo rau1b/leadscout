@@ -26,6 +26,7 @@ LABELS = {
     "site_broken": "Website doesn't load",
     "site_parked": "Website is parked or empty",
     "free_subdomain": "Website on a free subdomain",
+    "website_not_theirs": "Listing's website doesn't look like theirs: check by hand",
     "slow_mobile_score": "Low mobile speed score",
     "slow_mobile_load": "Slow to show its content on a phone",
     "no_mobile_viewport": "Not built for phone screens",
@@ -152,12 +153,21 @@ def contact_details(b, a, url):
 PAGE_CHECKS = (speed, viewport, https, copyright_year, expiring, technology, contact, seo, contact_details)
 
 
+def not_theirs(b, a):
+    """The listing's link opens a working site that never names the business, or shows neither its phone nor its
+    locality: probably someone else's site. Unknown (null) checks prove nothing."""
+    if a.get("name_on_page") == 0 or (a.get("phone_on_page") == 0 and a.get("address_on_page") == 0):
+        yield _f("website_not_theirs", 3, None, a.get("final_url") or b.get("website"))
+
+
 def build(business_row, audit_row) -> list[dict]:
     """Every finding for one business, from its stored business and audit facts. Pure: no database, no network."""
     b, a = dict(business_row), dict(audit_row)
     found = list(site_class(b, a))
     if found or a.get("site_class") != "real":
         return found
+    if mismatch := list(not_theirs(b, a)):
+        return mismatch  # decides alone: nothing else on someone else's site is this business's problem
     url = a.get("final_url") or b.get("website")
     return [f for check in PAGE_CHECKS for f in check(b, a, url)]
 

@@ -17,6 +17,9 @@ DIRECTORY_DOMAINS = (
     "urbanclap.com", "urbancompany.com", "lybrate.com", "google.com", "g.page",
     "goo.gl", "maps.app.goo.gl", "booking.com", "tripadvisor.com", "tripadvisor.in",
     "makemytrip.com", "yellowpages.in", "asklaila.com",
+    # booking, search and aggregator sites: a link there is a listing, never the business's own website
+    "pinterest.com", "yahoo.com", "bing.com", "oyorooms.com", "treebo.com", "fabhotels.com", "goibibo.com", "agoda.com",
+    "airbnb.com", "airbnb.co.in", "expedia.com", "hotels.com", "magicpin.in", "eazydiner.com", "dineout.co.in",
 )
 
 

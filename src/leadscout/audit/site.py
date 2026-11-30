@@ -11,6 +11,8 @@ from urllib.robotparser import RobotFileParser
 import httpx
 from bs4 import BeautifulSoup
 
+from leadscout.audit.classify import classify_static
+
 UA = (
     "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36"
@@ -97,6 +99,27 @@ def contact_seen(soup: BeautifulSoup, business: dict | None) -> dict:
     }
 
 
+# Words too common in business names to prove a page is theirs.
+GENERIC_NAME_WORDS = {
+    "restaurant", "hotel", "cafe", "bakery", "resort", "spa", "the", "and", "goa", "bar", "restro", "family",
+    "pure", "veg", "guest", "house", "homestay", "stay", "inn", "lodge", "kitchen", "food", "foods", "pvt", "ltd", "shop",
+    "store", "centre", "center", "clinic", "salon", "studio", "india", "indian", "new", "sweets", "dhaba", "beach",
+}
+
+
+def name_seen(soup: BeautifulSoup, business: dict | None) -> int | None:
+    """Whether a distinctive word of the business name (not a generic word or its locality) is in the page text or
+    title. None when the name has no distinctive word, or there's no business to compare with."""
+    business = business or {}
+    place = set(re.findall(r"[a-z0-9]+", (business.get("locality") or "").lower()))
+    words = {w for w in re.findall(r"[a-z0-9]+", (business.get("name") or "").lower())
+             if len(w) >= 3 and w not in GENERIC_NAME_WORDS and w not in place}
+    if not words:
+        return None
+    text = set(re.findall(r"[a-z0-9]+", soup.get_text(" ").lower()))
+    return int(bool(words & text))
+
+
 def check_html(html: str, business: dict | None = None) -> dict:
     soup = BeautifulSoup(html, "html.parser")
     low = html.lower()
@@ -129,6 +152,7 @@ def check_html(html: str, business: dict | None = None) -> dict:
         "has_description": int(bool(desc and (desc.get("content") or "").strip())),
         "has_schema": int(has_local_schema(soup)),
         **contact_seen(soup, business),
+        "name_on_page": name_seen(soup, business),
         "emails": extract_emails(html, soup),
         # Little text AND no scripts = an empty page. Little text WITH scripts is usually a JavaScript site.
         "parked": any(p in low for p in PARKED) or (len(soup.get_text(strip=True)) < 80 and not soup.find("script")),
@@ -189,7 +213,7 @@ async def _robots(client: httpx.AsyncClient, base: str) -> RobotFileParser:
 
 
 # Seen on any crawled page counts. Title and description are the home page's own.
-SITE_WIDE = ("has_whatsapp", "has_tel", "has_maps", "has_form", "has_schema", "phone_on_page", "address_on_page")
+SITE_WIDE = ("has_whatsapp", "has_tel", "has_maps", "has_form", "has_schema", "phone_on_page", "address_on_page", "name_on_page")
 
 
 async def crawl(client: httpx.AsyncClient, base: str, soup: BeautifulSoup, guess_contact: bool, business: dict | None = None) -> dict:
@@ -277,6 +301,11 @@ async def audit_site(client: httpx.AsyncClient, url: str, business: dict | None 
         result["fetch_error"] = err
         return result
     result.update(final_url=str(resp.url), status_code=resp.status_code, https=int(resp.url.scheme == "https"))
+    landed = classify_static(str(resp.url))
+    if landed in ("social_only", "directory_only", "dead_google_site"):
+        # A short link that lands on Google search, a booking site or a social page is a listing link, not their site:
+        # nothing on that page is theirs, so it isn't checked or crawled.
+        return {**result, "site_class": landed}
     if err == "bad_certificate":
         result.update(https=0, fetch_error=err)  # some browsers and phones warn, so it's not working HTTPS
     if resp.status_code in (401, 403, 429, 503):

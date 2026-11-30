@@ -36,6 +36,11 @@ def _load_env() -> None:
 
 # Scoring v2: the total is the weighted mean of the four sub-scores. Need dominates: we sell fixes to measured problems.
 DEFAULT_WEIGHTS = {"version": "v2-1", "need": 55, "fit": 15, "reach": 20, "intent": 10}
+# Chains and franchises by name, for config.toml files without [scoring] chain_names.
+DEFAULT_CHAIN_NAMES = [
+    "domino", "pizza hut", "kfc", "mcdonald", "burger king", "subway", "starbucks", "cafe coffee day", "monginis",
+    "wow momo", "barbeque nation", "baskin robbins", "haldiram", "club mahindra", "oyo", "treebo", "fabhotels",
+]
 
 
 @dataclass
@@ -58,7 +63,7 @@ class Config:
     def scoring(self) -> dict:
         """[scoring], with [scoring.weights] filled in from the defaults (older config.toml files have none)."""
         s = self.raw["scoring"]
-        return {**s, "weights": DEFAULT_WEIGHTS | s.get("weights", {})}
+        return {"chain_names": DEFAULT_CHAIN_NAMES, **s, "weights": DEFAULT_WEIGHTS | s.get("weights", {})}
 
     @property
     def retention(self) -> dict:

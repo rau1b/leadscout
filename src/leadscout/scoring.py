@@ -111,6 +111,21 @@ def total(parts: dict[str, int], weights: dict) -> int:
     return round(sum(parts[k] * w[k] for k in parts) / (sum(w.values()) or 1))
 
 
+# A chain word followed by one of these is a street or area named after it ("Subway Road Cafe"), not the chain.
+STREET_WORDS = ("road", "rd", "street", "st", "marg", "lane", "nagar", "colony")
+
+
+def chain_in_name(name: str | None, chains: list[str]) -> str | None:
+    """The chain a business name belongs to, matched as whole words, singular or plural, with or without an
+    apostrophe ("Domino's", "Dominos", "FabHotel"). None when there's no match."""
+    low = (name or "").lower().replace("’", "'")
+    for chain in chains:
+        base = re.escape(chain.lower().strip().removesuffix("s"))
+        if re.search(rf"\b{base}(?:'?s)?\b(?!\s+(?:{'|'.join(STREET_WORDS)})\b)", low):
+            return chain
+    return None
+
+
 def _demo_viewed(con) -> set[str]:
     """Businesses that opened their demo (contract C1). Find & qualify works without the demos table."""
     if not con.execute("select 1 from sqlite_master where type = 'table' and name = 'demos'").fetchone():
@@ -249,10 +264,14 @@ def score_all(con, cfg, only: str | None = None) -> dict:
             excluded = f"Chain or aggregator domain ({site_domain})"
         elif is_suppressed(con, email, r["phone"]):
             excluded = "On the opt-out list"
+        elif chain := chain_in_name(r["name"], sc["chain_names"]):
+            excluded = f"Brand/chain ({chain})"
         elif google.get(r["id"], {}).get("businessStatus") == "CLOSED_PERMANENTLY":
             excluded = "Closed for good, according to Google"
-
         fs = found.get(r["id"], [])
+        if excluded is None and any(f["code"] == "website_not_theirs" for f in fs):
+            excluded = findings.LABELS["website_not_theirs"]  # never pitched until you've checked it by hand
+
         need = site_need(r, fs)
         if excluded is None and need[0] == 0:
             excluded = NOTHING_TO_FIX  # we sell fixes to measured problems: no finding, no pitch

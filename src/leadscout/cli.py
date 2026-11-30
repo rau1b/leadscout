@@ -66,9 +66,11 @@ def import_csv(path: str, area: str = typer.Option("manual", help="Label for thi
 def audit(
     pagespeed: bool = typer.Option(True, help="Run Google PageSpeed on working sites (slower, but gives real numbers)."),
     limit: int = typer.Option(None, help="Audit at most this many businesses."),
+    recheck: bool = typer.Option(False, help="Audit every working site again; PageSpeed only where there's no score yet."),
 ):
     """Check every new business's website."""
     from leadscout.audit import audit_pending
+    from leadscout.audit import recheck as recheck_all
 
     cfg, con = _ctx()
     done = {"n": 0}
@@ -79,6 +81,9 @@ def audit(
 
     if pagespeed and not cfg.google_api_key:
         typer.echo("No GOOGLE_API_KEY in .env: PageSpeed will mostly be refused. Add a free key (see .env.example), or use --no-pagespeed.")
+    if recheck:
+        typer.echo(f"Rechecked {recheck_all(con, cfg.google_api_key, pagespeed, progress)} working sites.")
+        return
     n = audit_pending(con, cfg.google_api_key, pagespeed, limit, progress)
     typer.echo(f"Audited {n} businesses.")
 

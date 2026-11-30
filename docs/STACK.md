@@ -51,6 +51,8 @@ leadscout export leads.csv
 
 Website classes: none, social_only, directory_only, dead_google_site (business.site), free_subdomain, broken (expired domain = `fetch_error: dns`, HTTP errors, parked pages), real. Bot-protected sites (403/429/503) count as real.
 
+A link is judged by where it lands: a short link that ends on Google search, a booking site (OYO, Treebo, Airbnb...) or a social page is a listing, not a website. A working site that never names the business, or shows neither its phone nor its locality, gets the finding `website_not_theirs`: excluded until you check it by hand, never pitched or printed. Chains are excluded by name too (`[scoring] chain_names`). `leadscout audit --recheck` re-audits working sites to fill in new checks; PageSpeed runs again only where there's no score.
+
 ## Scoring v2
 
 `leadscout score` gives every audited business four sub-scores, 0-100 each, with plain reasons:
