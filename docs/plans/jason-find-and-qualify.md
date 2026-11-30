@@ -251,7 +251,7 @@ Read CLAUDE.md, docs/TRACKS.md and docs/CONTRACTS.md first. Branch jason: git fe
 New page web/health.py: per inbox the warm-up stage, today's sends against the cap, bounce rate over the last 40 emails, DNS check status and age, unsubscribes this week, plus a weekly reminder to check Google Postmaster Tools (complaints must stay under 0.1%). Also show Places and PageSpeed requests used this month. Offline tests. Ruff and full suite pass. Commit, push, PR, merge when green.
 ```
 
-**Phase 3 gate:** 100 emails sent from the warmed outreach domain, bounce rate under the limit, complaints under 0.1% in Postmaster Tools, and every reply labelled.
+**Phase 3 gate:** 100 emails sent from the warmed outreach inbox (one separate Gmail account to start), bounce rate under the limit, complaints under 0.1% in Postmaster Tools once there's a domain, and every reply labelled.
 
 ## Phase 5: your share of analytics (weeks 8–9)
 
