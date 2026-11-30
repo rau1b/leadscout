@@ -17,9 +17,25 @@ WEAK = {"site_class": "real", "final_url": "https://weak.in/", "https": 0, "view
         "field_data": 1, "copyright_year": 2019, "has_whatsapp": 0, "has_tel": 0, "has_maps": 0, "has_form": 0, "has_title": 0}
 
 
+REAL_SENDER = """[sender]
+name = "Asha Rao"
+business = "Kite Studio"
+city = "Panaji"
+phone = "+91 98765 43210"
+email = "asha@kitestudio.in"
+portfolio = "https://kitestudio.in"
+"""
+
+
+def _write_config(home, sender=REAL_SENDER):
+    rest = config.EXAMPLE.read_text(encoding="utf-8").split("[pitch]", 1)[1]
+    (home / "config.toml").write_text(sender + "\n[pitch]" + rest, encoding="utf-8")
+
+
 @pytest.fixture
 def con(tmp_path, monkeypatch):
     monkeypatch.setenv("LEADSCOUT_HOME", str(tmp_path))
+    _write_config(tmp_path)
     return db.connect()
 
 
@@ -219,3 +235,36 @@ def test_email_and_report_name_the_category_the_same_way(con, client):
     page = _text(client.get("/leads/c0/report").text)
     assert "looking at cafes in Panaji" in body and "0 of 5 cafes in Panaji that we checked" in page
     assert "coffee" not in body.lower() and "coffee" not in page.lower()
+
+
+# ---- placeholder [sender] values -------------------------------------------------------------------
+
+@pytest.mark.parametrize("key,value", [
+    ("phone", "+91 98XXX XXXXX"), ("phone", "+91 98765"), ("email", "yourname.outreach@gmail.com"), ("email", "asha@localhost"),
+    ("name", "Your Name Here"), ("business", "Your Studio"), ("portfolio", "https://www.example.com/me"),
+    ("name", "Asha xxx"),
+])
+def test_placeholder_sender_values_are_caught(tmp_path, monkeypatch, key, value):
+    monkeypatch.setenv("LEADSCOUT_HOME", str(tmp_path))
+    _write_config(tmp_path, REAL_SENDER.replace(next(line for line in REAL_SENDER.splitlines() if line.startswith(key + " ")),
+                                                f'{key} = "{value}"'))
+    problem = config.sender_problem(config.load())
+    assert problem == f"config.toml still has placeholder [sender] values for: {key}. Put your own details there first."
+
+
+def test_a_real_sender_passes(tmp_path, monkeypatch):
+    monkeypatch.setenv("LEADSCOUT_HOME", str(tmp_path))
+    _write_config(tmp_path)
+    assert config.sender_problem(config.load()) is None
+    _write_config(tmp_path, REAL_SENDER.replace('portfolio = "https://kitestudio.in"', 'portfolio = ""'))  # blank is fine
+    assert config.sender_problem(config.load()) is None
+
+
+def test_report_with_placeholder_sender_says_not_ready(con, client, tmp_path):
+    _lead(con, "a")
+    assert 'onclick="window.print()"' in client.get("/leads/a/report").text
+    _write_config(tmp_path, REAL_SENDER.replace("+91 98765 43210", "+91 98XXX XXXXX"))
+    html = client.get("/leads/a/report").text
+    t = _text(html)
+    assert "Not ready to print: config.toml still has placeholder [sender] values for: phone." in t
+    assert 'onclick="window.print()"' not in html and "98XXX" not in t and "Asha Rao" not in t
