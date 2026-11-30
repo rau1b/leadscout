@@ -10,9 +10,10 @@ from leadscout.pitch import templates
 FACTS_SQL = """
 select b.id, b.name, b.category, b.basic_category, b.locality, b.area, b.city, b.website, b.phone, b.phone_type,
        a.site_class, a.perf_score, a.lcp_s, a.https, a.viewport, a.copyright_year,
-       a.has_whatsapp, a.has_tel, a.fetch_error, l.score, l.reasons, l.email, s.reasons_json
+       a.has_whatsapp, a.has_tel, a.fetch_error, a.final_url, a.name_on_page, a.india_on_page, v.verdict as site_verdict,
+       l.score, l.reasons, l.email, s.reasons_json
 from leads l join businesses b on b.id = l.business_id join audits a on a.business_id = b.id
-left join scores s on s.business_id = b.id
+left join scores s on s.business_id = b.id left join site_verdicts v on v.business_id = b.id
 where l.status = 'new' and l.score >= ?
 order by (l.email is null), l.score desc
 limit ?

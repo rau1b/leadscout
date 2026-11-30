@@ -20,6 +20,8 @@ DIRECTORY_DOMAINS = (
     # booking, search and aggregator sites: a link there is a listing, never the business's own website
     "pinterest.com", "yahoo.com", "bing.com", "oyorooms.com", "treebo.com", "fabhotels.com", "goibibo.com", "agoda.com",
     "airbnb.com", "airbnb.co.in", "expedia.com", "hotels.com", "magicpin.in", "eazydiner.com", "dineout.co.in",
+    # digital business cards and link-in-bio pages (linktr.ee is in SOCIAL_DOMAINS)
+    "webcard.in", "bio.link", "beacons.ai", "taplink.cc",
 )
 
 
