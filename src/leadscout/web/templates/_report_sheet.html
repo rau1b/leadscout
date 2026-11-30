@@ -1,0 +1,59 @@
+{# One lead's A4 audit report. Needs: b, run, checked_on, items, site_class, screenshot, locality, sender, not_ready,
+   qr_svg, qr_label. #}
+<article class="sheet">
+  <header>
+    <p class="kicker">Website check</p>
+    <h1>{{ b.name }}</h1>
+    <p class="where">{{ ([b.locality or (b.area or '').split(',')[0], b.city]|select|unique|join(', ')) }} · Checked on {{ checked_on }}</p>
+  </header>
+  <hr class="rule">
+
+  <div class="body{% if not screenshot %} wide{% endif %}">
+    <section>
+      <h2>{% if items %}What we found{% else %}What we checked{% endif %}</h2>
+      {% if items %}
+      <ol>
+        {% for f in items %}
+        <li class="sev-{{ f.severity }}">
+          <span class="sev">{{ {3: 'Serious', 2: 'Problem', 1: 'Minor'}[f.severity] }}</span>
+          <span>{{ f.label }}{% if f.value %}: <span class="val">{{ f.value }}</span>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="empty">Nothing wrong found on the last check.</p>
+      {% endif %}
+      {% if locality %}
+      <p class="local">{{ locality.working }} of {{ locality.checked }} {{ locality.kind }} in {{ locality.place }} that we checked have a working website.</p>
+      {% endif %}
+      <p class="source">
+        {% if site_class == 'none' %}{{ b.name }} has no website. Checked on {{ checked_on }}.
+        {% elif run.psi_score is not none %}Measured on {{ checked_on }} with Google PageSpeed Insights{% if run.field_data %} (real-visitor data from Google){% endif %}.
+        {% elif site_class in ('real', 'broken') %}Checked on {{ checked_on }} by visiting the website.
+        {% else %}Checked on {{ checked_on }} by following the website link on your listing.{% endif %}
+      </p>
+    </section>
+    {% if screenshot %}
+    <figure>
+      <img src="{{ screenshot }}" alt="Your website on a phone, as Google's test saw it">
+      <figcaption>Your website on a phone today</figcaption>
+    </figure>
+    {% endif %}
+  </div>
+
+  <footer>
+    {% if not_ready %}
+    <p class="not-ready" role="alert"><strong>Not ready to print:</strong> {{ not_ready }}</p>
+    {% else %}
+    <div class="studio">
+      {% if sender.name %}<p class="name">{{ sender.name }}</p>{% endif %}
+      {% if sender.business %}<p>{{ sender.business }}{% if sender.city %}, {{ sender.city }}{% endif %}</p>{% endif %}
+      {% if sender.phone %}<p>{{ sender.phone }}</p>{% endif %}
+      {% if sender.email %}<p>{{ sender.email }}</p>{% endif %}
+    </div>
+    {% endif %}
+    {% if qr_svg %}
+    <div class="qr">{{ qr_svg|safe }}{{ qr_label }}</div>
+    {% endif %}
+  </footer>
+</article>

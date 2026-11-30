@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visits · {{ day_label }}</title>
+<style>
+{% include "_report_style.html" %}
+/* The route sheet, then one audit report per stop, each on its own A4 page. */
+.sheet + .sheet { break-before: page; }
+.route table { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
+.route th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 3px double var(--bordeaux); padding: 1.5mm 2mm 1.5mm 0; }
+.route td { border-bottom: 1px solid var(--rule); padding: 2mm 2mm 2mm 0; vertical-align: top; }
+.route .num { text-align: right; white-space: nowrap; }
+.route a { color: var(--wine); }
+</style>
+</head>
+<body>
+<button type="button" class="print" onclick="window.print()">Print</button>
+<article class="sheet route">
+  <header>
+    <p class="kicker">Visit route</p>
+    <h1>{{ day_label }}</h1>
+    <p class="where">{{ stops|length }} stops, in walking order. Each stop's website check follows on its own page.</p>
+  </header>
+  <hr class="rule">
+  <table>
+    <thead><tr><th class="num">#</th><th>Business</th><th>Address</th><th>Phone</th><th class="num">km</th><th>Map</th></tr></thead>
+    <tbody>
+    {% for s, km in stops %}
+    <tr><td class="num">{{ loop.index }}</td><td>{{ s.name }}{% if s.id not in sheets %} <em>(no report)</em>{% endif %}</td>
+        <td>{{ s.address or s.locality or '' }}</td><td>{{ s.phone or '' }}</td><td class="num">{{ km if km is not none else '' }}</td>
+        <td><a href="{{ maps_link(s) }}">Google Maps</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</article>
+{% for s, km in stops if s.id in sheets %}
+{% with rep = sheets[s.id] %}{% with b = rep.b, run = rep.run, checked_on = rep.checked_on, items = rep['items'],
+   site_class = rep.site_class, screenshot = rep.screenshot, locality = rep.locality, sender = rep.sender,
+   not_ready = rep.not_ready, qr_svg = rep.qr_svg, qr_label = rep.qr_label %}
+{% include "_report_sheet.html" %}
+{% endwith %}{% endwith %}
+{% endfor %}
+</body>
+</html>

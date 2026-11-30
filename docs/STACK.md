@@ -63,6 +63,16 @@ A link is judged by where it lands: a short link that ends on Google search, a b
 
 The total is their weighted mean (`[scoring.weights]`, defaults in `config.py`) and goes into `leads.score`, so `min_score`, pitch selection and the Leads list work as before. The four parts, the reasons and the weights version go into `scores`, one row per business. A lead with Need 0 is excluded ("Nothing measured to fix"). Google's numbers are never stored, only reasons like "Well reviewed on Google".
 
+## Visit planner
+
+The Visits page (`web/visits.py`) plans a day on foot. Pick an area or locality and a date to list up to 12 of the best leads not visited yet (new or drafted, Need above 0, not opted out). Leads with no email come first, since a visit is their only channel. Plan them, then order the walk by nearest neighbour from a lead you pick or an address (looked up once with Nominatim and cached in `meta`), with the km between stops. "Print day" gives a route sheet (name, address, phone, a Google Maps link) followed by each lead's audit report, each on its own A4 page. Afterwards, mark each stop:
+- visited or not interested: the lead becomes contacted;
+- interested: replied, so it reaches rau1b's pipeline;
+- not there: no change, and it can be planned again;
+- asked not to be contacted: opted out, email and phone.
+
+A lead in meeting, proposal, won or lost never moves. Each mark logs `visit_logged` with the outcome word only.
+
 ## Printable audit report
 
 The lead page's "Print report" link opens `/leads/<id>/report` (`web/report.py`): one A4 page to hand over on a visit, made only from stored facts. It shows up to 5 of the most severe findings in plain words with their measured values, the "before" screenshot (C2) when there is one, a locality line ("7 of 10 dentists in Panaji that we checked have a working website", only when at least 5 were checked, never naming anyone), how and when it was measured, your [sender] details, and a QR code to the lead's live demo (C1) or your portfolio. The page is self-contained (fonts, screenshot and QR inline): use the browser's Print, then Save as PDF. Leads who opted out get no report.
