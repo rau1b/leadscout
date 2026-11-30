@@ -154,9 +154,9 @@ PAGE_CHECKS = (speed, viewport, https, copyright_year, expiring, technology, con
 
 
 def not_theirs(b, a):
-    """The listing's link opens a working site that never names the business, or shows neither its phone nor its
-    locality: probably someone else's site. Unknown (null) checks prove nothing."""
-    if a.get("name_on_page") == 0 or (a.get("phone_on_page") == 0 and a.get("address_on_page") == 0):
+    """The listing's link opens a working site that never names the business, or shows no sign of being in India:
+    probably someone else's site. Unknown (null) checks prove nothing."""
+    if a.get("name_on_page") == 0 or a.get("india_on_page") == 0:
         yield _f("website_not_theirs", 3, None, a.get("final_url") or b.get("website"))
 
 

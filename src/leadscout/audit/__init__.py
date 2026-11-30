@@ -15,6 +15,7 @@ FIELDS = (
     "has_whatsapp", "has_tel", "has_maps", "has_form", "found_emails", "perf_score", "lcp_s",
     "cls", "tbt_ms", "psi_error", "fetch_error", "domain_registered", "domain_expires", "cert_expires", "tech", "cms_version",
     "screenshot_path", "has_title", "has_description", "has_schema", "phone_on_page", "address_on_page", "name_on_page",
+    "india_on_page",
 )
 PSI_FIELDS = ("perf_score", "lcp_s", "cls", "tbt_ms", "psi_error", "screenshot_path")
 

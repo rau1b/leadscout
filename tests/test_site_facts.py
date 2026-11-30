@@ -144,7 +144,8 @@ def test_crawl_reads_linked_pages_on_the_same_host_and_obeys_robots():
 
     found = asyncio.run(go())
     assert seen == ["/robots.txt", "/contact-us", "/about"]  # /our-services is disallowed; blog and other hosts skipped
-    assert found == {"emails": {"hello@smile.in"}, "has_whatsapp": 1, "has_tel": 1, "has_maps": 1, "has_form": 1}
+    assert found == {"emails": {"hello@smile.in"}, "has_whatsapp": 1, "has_tel": 1, "has_maps": 1, "has_form": 1,
+                     "india_on_page": 1}  # smile.in is a .in domain
 
 
 def test_crawl_visits_at_most_four_more_pages():

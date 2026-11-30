@@ -114,11 +114,11 @@ REAL = {"site_class": "real", "final_url": "https://hotel-chain.example/", "http
 
 
 @pytest.mark.parametrize("signals,flagged", [
-    ({"name_on_page": 0, "phone_on_page": 1, "address_on_page": 1}, True),
-    ({"name_on_page": 1, "phone_on_page": 0, "address_on_page": 0}, True),
-    ({"name_on_page": 1, "phone_on_page": 0, "address_on_page": 1}, False),
-    ({"name_on_page": None, "phone_on_page": None, "address_on_page": None}, False),  # not checked yet: nothing changes
-    ({"name_on_page": None, "phone_on_page": 0, "address_on_page": None}, False),
+    ({"name_on_page": 0, "india_on_page": 1}, True),
+    ({"name_on_page": 1, "india_on_page": 0}, True),
+    ({"name_on_page": 1, "india_on_page": 1, "phone_on_page": 0, "address_on_page": 0}, False),  # minor findings only
+    ({"name_on_page": None, "india_on_page": None}, False),  # not checked yet: nothing changes
+    ({"name_on_page": None, "india_on_page": 1}, False),
 ])
 def test_website_not_theirs(signals, flagged):
     found = findings.build(BIZ, {**REAL, **signals})
@@ -180,3 +180,55 @@ def test_recheck_fills_new_checks_and_keeps_pagespeed(con, monkeypatch):
     assert sorted(seen) == ["Al Akbar Restaurant", "Hotel Ruby"] and psi == ["https://ruby.in"]  # PageSpeed only where unscored
     got = {r[0]: tuple(r)[1:] for r in con.execute("select business_id, name_on_page, perf_score, lcp_s from audits")}
     assert got["scored"] == (1, 31, 7.8) and got["unscored"] == (1, 88, None) and got["nosite"] == (None, None, None)
+
+
+# ---- the real cases from the Goa run (PR #22 follow-up) -------------------------------------------------
+
+def _verdict(name, locality, url, html, **biz):
+    page = check_html(html, {"name": name, "locality": locality, **biz}, url)
+    audit_row = {**REAL, "final_url": url, "name_on_page": page["name_on_page"], "india_on_page": page["india_on_page"]}
+    return "not theirs" if "website_not_theirs" in {f["code"] for f in findings.build({"name": name}, audit_row)} else "theirs"
+
+
+@pytest.mark.parametrize("name,locality,url,html,expected", [
+    # The name is only in the domain, or written as one word; India shows on the page or in the domain.
+    ("Andrade's Dental Care - Orthodontic and Dental Multispeciality", "Panaji", "https://www.andradesdental.com/",
+     "<title>Home</title><p>Smile makeovers and braces. Visit us in Panjim, Goa.</p>", "theirs"),
+    ("Al Akbar Restaurant", "Salcete", "http://www.alakbar.in/", "<title>AlAkbar</title><p>Biryani and kebabs</p>", "theirs"),
+    ("Navtara Veg Restaurant", "Bardez", "https://navtara.in/", "<title>Navtara | Pure Veg</title><p>Menu</p>", "theirs"),
+    ("Caju Grove - The Big Yellow Goan House - Double Room", "Bardez", "https://cajugrove.in/",
+     "<title>CajuGrove</title><p>Rooms in Assagao</p>", "theirs"),
+    # Someone else's site.
+    ("AJ Restaurant", "Margao", "https://togel288ning.com/", "<title>Togel288</title><p>Situs togel online terpercaya</p>",
+     "not theirs"),
+    ("Annapurna Restaurant", "Bardez", "https://annapurnaoakland.com/",
+     "<title>Annapurna Indian Cuisine</title><p>Annapurna, 1234 Broadway, Oakland, CA 94612. (510) 555-0100</p>", "not theirs"),
+    ("Royal Foods Mapusa", "Bardez", "https://www.royalfoods.co.uk/",
+     "<title>Royal Foods Ltd</title><p>Wholesale foods, Manchester M1 2AB. +44 161 496 0000</p>", "not theirs"),
+])
+def test_real_cases(name, locality, url, html, expected):
+    assert _verdict(name, locality, url, html) == expected
+
+
+def test_name_matching_details():
+    biz = {"name": "Andrade's Dental Care", "locality": "Panaji"}
+    for text in ("Andrades clinic", "Dr Andrade, dentist", "ANDRADE'S"):
+        assert check_html(f"<p>{text}</p>", biz)["name_on_page"] == 1, text
+    assert check_html("<p>Dentist</p>", biz, "https://smile.in/")["name_on_page"] == 0
+    assert check_html("<p>Dentist</p>", {"name": "Navtara Veg Restaurant"}, "https://www.navtara.in/")["name_on_page"] == 1
+    assert check_html("<p>x</p>", {"name": "Joy Cafe"}, "https://joyful-stays.com/")["name_on_page"] == 0  # 3-letter words: page only
+
+
+@pytest.mark.parametrize("html,url,biz,india", [
+    ("<p>Best stays in India</p>", "https://x.com/", {}, 1),
+    ("<p>Near Calangute beach, Goa</p>", "https://x.com/", {}, 1),
+    ("<p>Near the market, Mapusa</p>", "https://x.com/", {"city": "Mapusa"}, 1),
+    ("<p>Off Feira Alta</p>", "https://x.com/", {"area": "Feira Alta, Mapusa"}, 1),
+    ("<p>Call +91 832 2250000</p>", "https://x.com/", {}, 1),
+    ('<a href="tel:9822012345">Call</a>', "https://x.com/", {}, 1),
+    ("<p>PIN 403507</p>", "https://x.com/", {}, 1),
+    ("<p>Nothing here</p>", "https://x.co.in/", {}, 1),
+    ("<p>Nothing here</p>", "https://x.com/", {}, 0),
+])
+def test_india_signs(html, url, biz, india):
+    assert check_html(html, biz, url)["india_on_page"] == india
