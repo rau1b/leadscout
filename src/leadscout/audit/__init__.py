@@ -14,8 +14,9 @@ FIELDS = (
     "site_class", "final_url", "status_code", "https", "viewport", "copyright_year", "generator",
     "has_whatsapp", "has_tel", "has_maps", "has_form", "found_emails", "perf_score", "lcp_s",
     "cls", "tbt_ms", "psi_error", "fetch_error", "domain_registered", "domain_expires", "cert_expires", "tech", "cms_version",
-    "screenshot_path", "has_title", "has_description", "has_schema", "phone_on_page", "address_on_page",
+    "screenshot_path", "has_title", "has_description", "has_schema", "phone_on_page", "address_on_page", "name_on_page",
 )
+PSI_FIELDS = ("perf_score", "lcp_s", "cls", "tbt_ms", "psi_error", "screenshot_path")
 
 
 def save(con, business_id: str, result: dict, started_at: str | None = None) -> list[dict]:
@@ -40,7 +41,9 @@ def save(con, business_id: str, result: dict, started_at: str | None = None) -> 
     return findings.record(con, business_id, run)
 
 
-async def _audit_all(con, rows, api_key: str, run_psi: bool, progress) -> None:
+async def _audit_all(con, rows, api_key: str, run_psi: bool, progress, keep: dict | None = None) -> None:
+    """Audit `rows`. `keep` maps a business id to PageSpeed fields to carry over instead of running PageSpeed again."""
+    keep = keep or {}
     site_sem, psi_sem = asyncio.Semaphore(10), asyncio.Semaphore(4)
     headers = {"User-Agent": UA, "Accept-Language": "en-IN,en;q=0.9"}
     async with httpx.AsyncClient(headers=headers, follow_redirects=True, timeout=20) as client:
@@ -56,7 +59,10 @@ async def _audit_all(con, rows, api_key: str, run_psi: bool, progress) -> None:
                     async with site_sem:
                         result = await audit_site(client, r["website"], dict(r))
                         result.update(await domain.facts(client, r["website"], result, rdap))  # an expired domain shows here too
-                    if run_psi and result["site_class"] == "real":
+                    if r["id"] in keep:
+                        for k, v in keep[r["id"]].items():
+                            result.setdefault(k, v)
+                    elif run_psi and result["site_class"] == "real":
                         async with psi_sem:
                             result.update(await pagespeed.run(client, result["final_url"], api_key))
                 save(con, r["id"], result, started)
@@ -92,6 +98,16 @@ def retry_pagespeed(con, api_key: str = "", progress=lambda *a: None) -> int:
         "select * from audits where site_class = 'real' and perf_score is null and final_url is not null"
     ).fetchall()
     asyncio.run(_psi_retry(con, rows, api_key, progress))
+    return len(rows)
+
+
+def recheck(con, api_key: str = "", run_psi: bool = True, progress=lambda *a: None) -> int:
+    """Audit every working site again (e.g. to fill in checks added later). PageSpeed runs only where there's no score."""
+    rows = con.execute("""select b.id, b.name, b.website, b.phone, b.locality, b.postcode from businesses b
+                          join audits a on a.business_id = b.id where a.site_class = 'real'""").fetchall()
+    keep = {r["business_id"]: {k: r[k] for k in PSI_FIELDS} for r in con.execute(
+        f"select business_id, {', '.join(PSI_FIELDS)} from audits where site_class = 'real' and perf_score is not null")}
+    asyncio.run(_audit_all(con, rows, api_key, run_psi, progress, keep))
     return len(rows)
 
 

@@ -69,6 +69,8 @@ def problem(f: dict) -> tuple[str, str]:
     """(subject, problem paragraph) from this business's top findings."""
     n = f["name"]
     by_code = {x["code"]: x for x in findings.build(f, f)}
+    if "website_not_theirs" in by_code:
+        raise ValueError("The listing's website doesn't look like theirs. Check it by hand before pitching.")
     if "no_website" in by_code:
         return (
             f"{n} has no website yet",

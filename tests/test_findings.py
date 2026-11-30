@@ -30,7 +30,7 @@ GOOD = f"""<html><head><title>Smile Dental, Panaji</title>
 
 BAD = """<html><head><meta name="generator" content="WordPress 4.9.8">
 <script src="/js/jquery-1.12.4.min.js"></script></head>
-<body><p>Welcome to our clinic. We look after your teeth with care, every day of the week.</p>
+<body><p>Welcome to our clinic in Panaji. We look after your teeth with care, every day of the week.</p>
 <footer>Copyright 2019. Write to info@smile.in.</footer></body></html>"""
 
 
@@ -59,14 +59,16 @@ def test_a_bad_page_has_every_page_finding():
     assert codes(found) == {
         "slow_mobile_score", "slow_mobile_load", "no_mobile_viewport", "no_https", "old_copyright", "domain_expiring",
         "cert_expiring", "outdated_tech", "no_whatsapp", "no_click_to_call", "no_map", "no_contact_form", "no_title",
-        "no_meta_description", "no_local_schema", "phone_not_on_page", "address_not_on_page",
+        "no_meta_description", "no_local_schema", "phone_not_on_page",
     }
     by = {f["code"]: f for f in found}
     assert (by["slow_mobile_score"]["value"], by["slow_mobile_score"]["severity"]) == ("31", 2)
     assert by["slow_mobile_load"]["value"] == "7.8" and by["no_mobile_viewport"]["severity"] == 3
     assert by["old_copyright"]["value"] == "2019" and by["old_copyright"]["evidence_text"] == "© 2019"
     assert by["outdated_tech"]["value"] == "WordPress 4.9.8, jQuery 1.12"
-    assert by["address_not_on_page"]["value"] == "Panaji"
+    # Locality missing on a page that does show the phone; both missing together means "not theirs" (test_listing_checks).
+    other = findings.build(BUSINESS, _audit(GOOD.replace("Panaji", "Porvorim").replace("403001", "403521")))
+    assert [(f["code"], f["value"]) for f in other] == [("address_not_on_page", "Panaji")]
     assert by["phone_not_on_page"]["severity"] == 1 and findings.LABELS["phone_not_on_page"] == "Listed phone number not found on the site"
     assert all(f["evidence_url"] == "https://smile.in/" for f in found)
     assert "9848012345" not in json.dumps(found) and "@" not in json.dumps(found)  # never the phone or an email
@@ -103,6 +105,8 @@ def test_every_code_has_a_label():
     made |= codes(findings.build(BUSINESS, _audit(BAD, https=0, perf_score=31, lcp_s=7.8, domain_expires=soon, cert_expires=soon,
                                                   cms_version="4.9")))
     made |= codes(findings.build(BUSINESS, _audit(GOOD, https=0, fetch_error="bad_certificate", tech="Wix")))
+    made |= codes(findings.build(BUSINESS, _audit(GOOD.replace("Panaji", "Porvorim").replace("403001", "403521"))))
+    made |= codes(findings.build(BUSINESS, {"site_class": "real", "name_on_page": 0}))
     for c in ("none", "social_only", "directory_only", "dead_google_site", "free_subdomain"):
         made |= codes(findings.build(BUSINESS, {"site_class": c}))
     for err in ("dns", "HTTP 500", None):

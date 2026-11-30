@@ -30,6 +30,7 @@ REPORT_LABELS = {
     "site_broken": "Your website doesn't open",
     "site_parked": "Your website shows an empty or placeholder page",
     "free_subdomain": "Your website is on a free address",
+    "website_not_theirs": "The website on your listing doesn't look like yours",
     "slow_mobile_score": "Google's speed score on a phone",
     "slow_mobile_load": "Time before a phone shows your page",
     "no_mobile_viewport": "Hard to read on a phone: visitors have to pinch and zoom",
@@ -131,6 +132,8 @@ def facts(con, business_id: str) -> dict:
         raise HTTPException(404, "No report for this lead")  # never audited: nothing measured to report
     a = con.execute("select site_class, screenshot_path from audits where business_id = ?", (business_id,)).fetchone()
     found = findings.latest(con, business_id).get(business_id, [])
+    if any(f["code"] == "website_not_theirs" for f in found):
+        raise HTTPException(404, "The listing's website doesn't look like theirs: check it by hand first")
     cfg = config.load()
     return {
         "b": b, "run": run, "checked_on": longdate(run["finished_at"] or run["started_at"]), "items": items(found),

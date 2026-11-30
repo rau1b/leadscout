@@ -50,6 +50,12 @@ excluded = [
     "bus_station", "train_station", "airport", "embassy", "cemetery",
 ]
 
+# Chains and franchises by name (whole words, "Domino's" and "Dominos" both match). Excluded like a brand.
+chain_names = [
+    "domino", "pizza hut", "kfc", "mcdonald", "burger king", "subway", "starbucks", "cafe coffee day", "monginis",
+    "wow momo", "barbeque nation", "baskin robbins", "haldiram", "club mahindra", "oyo", "treebo", "fabhotels",
+]
+
 [scoring.weights]
 # A lead's score is the weighted mean of four sub-scores (0-100 each). Need dominates: we sell fixes to measured problems.
 # Change `version` when you change a weight; it's stored with every score. Leave this section out to use these defaults.
