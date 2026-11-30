@@ -50,6 +50,15 @@ excluded = [
     "bus_station", "train_station", "airport", "embassy", "cemetery",
 ]
 
+[scoring.weights]
+# A lead's score is the weighted mean of four sub-scores (0-100 each). Need dominates: we sell fixes to measured problems.
+# Change `version` when you change a weight; it's stored with every score. Leave this section out to use these defaults.
+version = "v2-1"
+need = 55    # measured problems with the website (findings)
+fit = 15     # can they pay: category, reliable listing, Google reviews when Places is on
+reach = 20   # can we reach them: email, mobile number, in your home area
+intent = 10  # buying signals: domain about to lapse, opened the demo, replied
+
 [retention]
 purge_uncontacted_after_days = 90
 

@@ -12,7 +12,7 @@ import respx
 
 from leadscout import audit, config, db, scoring
 from leadscout.audit import findings, pagespeed, screenshots
-from leadscout.audit.site import check_html, is_outdated
+from leadscout.audit.site import check_html
 
 YEAR = date.today().year
 JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"  # a tiny (empty) JPEG
@@ -305,57 +305,9 @@ def test_pitch_citing_a_number_not_in_findings_is_rejected(con):
     assert unmeasured_numbers(con, cfg, "b1", {"subject": "Hi", "body": "Blocked for 950 ms, HTTP 200."}) == ["200", "950"]
 
 
-# ---- scores are the same as before findings ----------------------------------------------------
+# ---- stored findings and findings built from the same facts agree ------------------------------
 
-def legacy_site_need(a) -> tuple[int, list[str]]:
-    """scoring.site_need as it was before findings (commit adde248), kept here as the reference."""
-    if a["site_class"] in LEGACY_NEED:
-        pts, why = LEGACY_NEED[a["site_class"]]
-        if a["site_class"] == "broken" and a["fetch_error"] == "dns":
-            pts, why = 60, "Website domain no longer works (likely expired)"
-        return pts, [why]
-    pts, why = 0, []
-    if a["perf_score"] is not None and a["perf_score"] < 50:
-        pts += 30
-        why.append(f"PageSpeed mobile score {a['perf_score']}/100")
-    elif a["perf_score"] is not None and a["perf_score"] < 70:
-        pts += 15
-        why.append(f"PageSpeed mobile score {a['perf_score']}/100")
-    if a["lcp_s"] and a["lcp_s"] > 4:
-        pts += 10
-        why.append(f"Main content takes {a['lcp_s']}s to load on mobile")
-    if a["fetch_error"] == "bad_certificate":
-        pts += 20
-        why.append("Security certificate has a problem (some browsers and phones may warn visitors)")
-    elif not a["https"]:
-        pts += 15
-        why.append("No HTTPS (browsers show 'Not secure')")
-    if a["viewport"] == 0:
-        pts += 20
-        why.append("Not built for mobile screens")
-    if is_outdated(a["copyright_year"]):
-        pts += 10
-        why.append(f"Footer still says © {a['copyright_year']}")
-    if a["has_whatsapp"] == 0:
-        pts += 5
-        why.append("No WhatsApp chat button")
-    if a["has_tel"] == 0:
-        pts += 5
-        why.append("No tap-to-call button")
-    return min(pts, 70), why
-
-
-LEGACY_NEED = {
-    "none": (60, "No website at all"),
-    "dead_google_site": (60, "Google listing links to a dead business.site page"),
-    "social_only": (55, "Only a social media page, no website"),
-    "directory_only": (50, "Only a directory listing (Justdial etc.), no website"),
-    "broken": (50, "Website is broken, parked or not loading"),
-    "free_subdomain": (40, "Website is on a free subdomain"),
-}
-
-
-def test_scores_are_unchanged_on_a_seeded_database(con, monkeypatch):
+def test_stored_findings_give_the_same_need_as_built_ones(con):
     rng = random.Random(4)
     real = list(itertools.product((None, 31, 55, 90), (None, 3.1, 7.8), (0, 1), (None, "bad_certificate", "blocked (403)"),
                                   (None, 0, 1), (None, 2019, YEAR), (None, 0, 1), (None, 0, 1)))
@@ -365,22 +317,13 @@ def test_scores_are_unchanged_on_a_seeded_database(con, monkeypatch):
               ("broken", "dns"), ("broken", "HTTP 500"), ("broken", None)]]
     cols = ("site_class", "perf_score", "lcp_s", "https", "fetch_error", "viewport", "copyright_year", "has_whatsapp", "has_tel")
     for i, r in enumerate(rows):
-        _business(con, f"b{i}", website=f"https://site{i}.in", category="dentist", lat=15 + i / 100, lon=73.8)
+        _business(con, f"b{i}", website=f"https://site{i}.in")
         con.execute(f"insert into audits (business_id, audited_at, {', '.join(cols)}) values (?, 'x', {', '.join('?' * len(cols))})",
                     (f"b{i}", *r))
     con.commit()
-    cfg = config.load()
-
     latest = findings.latest(con)
     for a in con.execute("select * from audits"):
-        assert scoring.site_need(a, latest.get(a["business_id"], [])) == legacy_site_need(a), dict(a)
-
-    scoring.score_all(con, cfg)
-    after = con.execute("select business_id, score, reasons, status from leads order by business_id").fetchall()
-    monkeypatch.setattr(scoring, "site_need", lambda a, found=None: legacy_site_need(a))
-    scoring.score_all(con, cfg)
-    before = con.execute("select business_id, score, reasons, status from leads order by business_id").fetchall()
-    assert [tuple(r) for r in after] == [tuple(r) for r in before] and len(after) == len(rows)
+        assert scoring.site_need(a, latest.get(a["business_id"], [])) == scoring.site_need(a), dict(a)
 
 
 def test_lead_page_shows_the_findings_panel(home):

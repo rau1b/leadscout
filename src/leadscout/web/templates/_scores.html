@@ -1,0 +1,14 @@
+{# Scoring v2: the four sub-scores behind the lead's total, each with its reasons. Widths are plain CSS, no script. #}
+{% if scores %}{% set why = scores.reasons_json|fromjson %}
+<section class="scores">
+  <h2>Score <span class="total">{{ scores.total }}</span></h2>
+  {% for key, label in (('fit', 'Fit'), ('need', 'Need'), ('reach', 'Reach'), ('intent', 'Intent')) %}
+  <div class="sub">
+    <div class="sub-head"><span>{{ label }}</span><span class="num">{{ scores[key] }}</span></div>
+    <div class="meter" role="img" aria-label="{{ label }}: {{ scores[key] }} out of 100"><span style="width: {{ scores[key] }}%"></span></div>
+    {% if why[key] %}<ul class="why">{% for w in why[key] %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% endfor %}
+  <p class="hint">Weights {{ scores.weights_version }}, scored {{ scores.scored_at|day }}.</p>
+</section>
+{% endif %}

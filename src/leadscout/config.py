@@ -33,6 +33,10 @@ def _load_env() -> None:
             os.environ.setdefault(k.strip(), v)
 
 
+# Scoring v2: the total is the weighted mean of the four sub-scores. Need dominates: we sell fixes to measured problems.
+DEFAULT_WEIGHTS = {"version": "v2-1", "need": 55, "fit": 15, "reach": 20, "intent": 10}
+
+
 @dataclass
 class Config:
     raw: dict
@@ -51,7 +55,9 @@ class Config:
 
     @property
     def scoring(self) -> dict:
-        return self.raw["scoring"]
+        """[scoring], with [scoring.weights] filled in from the defaults (older config.toml files have none)."""
+        s = self.raw["scoring"]
+        return {**s, "weights": DEFAULT_WEIGHTS | s.get("weights", {})}
 
     @property
     def retention(self) -> dict:

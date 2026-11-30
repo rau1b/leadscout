@@ -128,7 +128,8 @@ def is_local(f: dict, home: str) -> bool:
     city = (f.get("city") or f.get("locality") or "").strip().lower()
     home = home.strip().lower()
     # Hyderabad and Secunderabad are one metro; treat twin names as local.
-    twins = {"secunderabad": "hyderabad", "bangalore": "bengaluru", "bombay": "mumbai", "gurgaon": "gurugram", "new delhi": "delhi"}
+    twins = {"secunderabad": "hyderabad", "bangalore": "bengaluru", "bombay": "mumbai", "gurgaon": "gurugram", "new delhi": "delhi",
+             "panjim": "panaji", "madgaon": "margao"}
     if not city or twins.get(city, city) == twins.get(home, home):
         return True
     # Home can be a state (e.g. "Goa"): any town in that state is local.

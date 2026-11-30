@@ -51,6 +51,16 @@ leadscout export leads.csv
 
 Website classes: none, social_only, directory_only, dead_google_site (business.site), free_subdomain, broken (expired domain = `fetch_error: dns`, HTTP errors, parked pages), real. Bot-protected sites (403/429/503) count as real.
 
+## Scoring v2
+
+`leadscout score` gives every audited business four sub-scores, 0-100 each, with plain reasons:
+- **Need**: from its latest findings. A site-level finding decides alone; a working site's findings add up by severity.
+- **Fit**: high-value category, a reliable listing and, with Places on, "Well reviewed on Google" and open status.
+- **Reach**: a deliverable email, a mobile number, a lead in your home area.
+- **Intent**: domain expiring within 60 days, the demo opened (contract C1), a reply.
+
+The total is their weighted mean (`[scoring.weights]`, defaults in `config.py`) and goes into `leads.score`, so `min_score`, pitch selection and the Leads list work as before. The four parts, the reasons and the weights version go into `scores`, one row per business. A lead with Need 0 is excluded ("Nothing measured to fix"). Google's numbers are never stored, only reasons like "Well reviewed on Google".
+
 ## Findings and screenshots
 
 Each audit adds an `audit_runs` row (PageSpeed performance, SEO, accessibility and best-practices scores; LCP, CLS and INP from real-user field data when Google has it) and one `findings` row per failed check: a stable code, severity 3/2/1 (no working site or unusable on a phone / a problem a customer would notice / nice to fix), the measured value and where it was seen. A passed check writes nothing. `audits` stays the latest summary per business. The checks live in `audit/findings.py` (`build()` is pure); pitches, scoring, the pitch number check and the lead page's Findings panel all read findings.
