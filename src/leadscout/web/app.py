@@ -470,3 +470,4 @@ from leadscout.web import enrich  # noqa: E402,F401
 from leadscout.web import demos as demos_area  # noqa: E402,F401
 from leadscout.web import report  # noqa: E402,F401
 from leadscout.web import site_verdict  # noqa: E402,F401
+from leadscout.web import visits  # noqa: E402,F401

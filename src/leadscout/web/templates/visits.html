@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Visits · LeadScout{% endblock %}
+{% block main %}
+<div class="head">
+  <h1>Visits</h1>
+  <span class="meta">Walk the best leads in one area. Leads with no email come first: a visit is their only channel.</span>
+</div>
+{% if msg %}<p class="note" role="status">{{ msg }}</p>{% endif %}
+
+<form method="get" action="/visits" class="bar">
+  <div class="field"><label for="area">Area or locality</label>
+    <input id="area" name="area" list="visit-areas" value="{{ area }}" placeholder="e.g. Mapusa" autocomplete="off">
+    <datalist id="visit-areas">{% for a in areas %}<option value="{{ a }}">{% endfor %}</datalist></div>
+  <div class="field"><label for="day">Day</label><input id="day" type="date" name="day" value="{{ day }}" required></div>
+  <button class="btn quiet">Show leads</button>
+</form>
+
+{% if area %}
+<section>
+  <h2>Best leads in {{ area }} not visited yet</h2>
+  {% if candidates %}
+  <div class="tablewrap"><table>
+    <thead><tr><th>Business</th><th class="hide-sm">Locality</th><th>Email</th><th class="num">Score</th></tr></thead>
+    <tbody>
+    {% for c in candidates %}
+    <tr><td class="n"><a href="/leads/{{ c.id }}">{{ c.name }}</a></td><td class="hide-sm">{{ c.locality or '' }}</td>
+        <td>{{ 'Yes' if c.email else 'None: visit only' }}</td><td class="num">{{ c.score }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <form method="post" action="/visits/plan" class="bar">
+    <input type="hidden" name="area" value="{{ area }}"><input type="hidden" name="day" value="{{ day }}">
+    <button class="btn">Plan these {{ candidates|length }} for {{ day|longdate }}</button>
+  </form>
+  {% else %}
+  <p class="empty"><strong>No leads to visit here.</strong>Every lead in {{ area }} is visited, planned for this day, excluded or opted out.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if stops %}
+<section>
+  <h2>Route for {{ day|longdate }}</h2>
+  <form method="get" action="/visits" class="bar">
+    <input type="hidden" name="area" value="{{ area }}"><input type="hidden" name="day" value="{{ day }}">
+    <div class="field"><label for="start">Start at a lead</label>
+      <select id="start" name="start"><option value="">Highest score first</option>
+        {% for s, km in stops %}<option value="{{ s.id }}" {% if s.id == start %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="start_at">or an address</label>
+      <input id="start_at" name="start_at" value="{{ start_at }}" placeholder="e.g. Mapusa Municipal Market"></div>
+    <button class="btn quiet">Order the route</button>
+    <a class="btn" href="/visits/print?{{ print_query }}" target="_blank" rel="noopener">Print day</a>
+  </form>
+  <div class="tablewrap"><table>
+    <thead><tr><th class="num">#</th><th>Business</th><th class="hide-sm">Address</th><th class="num">km</th><th>How it went</th></tr></thead>
+    <tbody>
+    {% for s, km in stops %}
+    <tr id="v{{ s.visit_id }}">
+      <td class="num">{{ loop.index }}</td>
+      <td class="n"><a href="/leads/{{ s.id }}">{{ s.name }}</a>{% if not s.email %} <span class="hint">no email</span>{% endif %}</td>
+      <td class="hide-sm">{{ s.address or s.locality or '' }} <a href="{{ maps_link(s) }}" target="_blank" rel="noopener">Map</a></td>
+      <td class="num">{{ km if km is not none else '' }}</td>
+      <td>
+        <form method="post" action="/visits/{{ s.visit_id }}/outcome">
+          <input type="hidden" name="area" value="{{ area }}"><input type="hidden" name="start" value="{{ start }}">
+          <input type="hidden" name="start_at" value="{{ start_at }}">
+          <select name="outcome" aria-label="How the visit to {{ s.name }} went">
+            {% if not s.outcome %}<option value="" disabled selected>Not marked</option>{% endif %}
+            {% for k, label in outcomes.items() %}<option value="{{ k }}" {% if s.outcome == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <button class="btn quiet small">Save</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="hint">Visited or not interested: the lead moves to Contacted. Interested: Replied. Asked not to be contacted: opted out for good. Not there: plan it again another day.</p>
+</section>
+{% endif %}
+{% endblock %}

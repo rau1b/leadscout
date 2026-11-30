@@ -5,112 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Website check: {{ b.name }}</title>
 <style>
-/* One A4 page in the dashboard's Bahi-khata style: porcelain page, wine figures, bordeaux closing rules. Self-contained. */
-@font-face { font-family: Mukta; font-weight: 400; src: url(data:font/woff2;base64,{{ fonts['400'] }}) format("woff2"); }
-@font-face { font-family: Mukta; font-weight: 600; src: url(data:font/woff2;base64,{{ fonts['600'] }}) format("woff2"); }
-@page { size: A4; margin: 14mm 15mm; }
-:root { --bordeaux: #531B24; --wine: #6A2931; --sand: #C6B7A2; --linen: #E7D8C3; --porcelain: #F3ECE2; --rule: #DCCDB8;
-        --text: #2A1A1D; --muted: #6B5A55; --danger: #B42318; }
-* { box-sizing: border-box; }
-html { background: var(--porcelain); }
-body { font: 11pt/1.45 Mukta, "Segoe UI", sans-serif; color: var(--text); font-variant-numeric: tabular-nums; margin: 0; }
-.sheet { width: 180mm; min-height: 267mm; margin: 12mm auto; padding: 0; display: flex; flex-direction: column; }
-.kicker { font-size: 9.5pt; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
-h1 { font-size: 24pt; line-height: 1.15; font-weight: 600; color: var(--wine); margin: 2mm 0 1mm; }
-.where { margin: 0; color: var(--muted); }
-.rule { border: 0; border-top: 3px double var(--bordeaux); margin: 5mm 0; }
-.body { display: grid; grid-template-columns: minmax(0, 1fr) 58mm; gap: 8mm; align-items: start; }
-.body.wide { grid-template-columns: minmax(0, 1fr); }
-h2 { font-size: 13pt; font-weight: 600; margin: 0 0 2mm; }
-ol { list-style: none; margin: 0; padding: 0; }
-li { display: grid; grid-template-columns: 17mm minmax(0, 1fr); gap: 3mm; padding: 2.2mm 0; border-top: 1px solid var(--rule); }
-li:first-child { border-top: 0; padding-top: 0; }
-.sev { font-size: 9.5pt; font-weight: 600; color: var(--muted); padding-top: .6mm; }
-.sev-3 .sev { color: var(--danger); }
-.sev-2 .sev { color: var(--wine); }
-.val { color: var(--wine); font-weight: 600; white-space: nowrap; }
-.empty { color: var(--muted); }
-figure { margin: 0; }
-figure img { display: block; width: 100%; max-height: 112mm; object-fit: cover; object-position: top; border: 1px solid var(--sand); border-radius: 6px; }
-figcaption { font-size: 9pt; color: var(--muted); margin-top: 1.5mm; }
-.local { margin: 6mm 0 0; padding: 3mm 4mm; background: var(--linen); border-radius: 6px; }
-.source { margin: 3mm 0 0; font-size: 9.5pt; color: var(--muted); }
-footer { margin-top: auto; padding-top: 5mm; border-top: 3px double var(--bordeaux); display: flex; justify-content: space-between; gap: 8mm; align-items: flex-end; }
-.studio p { margin: 0; }
-.studio .name { font-weight: 600; color: var(--wine); }
-.qr { text-align: center; font-size: 9pt; color: var(--muted); }
-.qr svg { display: block; width: 26mm; height: 26mm; margin: 0 auto 1mm; }
-.qr svg path { fill: var(--bordeaux); }
-.not-ready { margin: 0; padding: 3mm 4mm; border: 2px solid var(--danger); border-radius: 6px; color: var(--danger); background: #FBE3DF; }
-.print { position: fixed; top: 12px; right: 12px; font: 600 15px Mukta, sans-serif; color: #fff; background: var(--bordeaux);
-         border: 0; border-radius: 6px; padding: 8px 18px; cursor: pointer; }
-.print:hover { background: var(--wine); }
-.print:focus-visible { outline: 3px solid var(--sand); outline-offset: 2px; }
-@media print {
-  html { background: #fff; }
-  .sheet { margin: 0; min-height: 267mm; }
-  .print { display: none; }
-}
+{% include "_report_style.html" %}
 </style>
 </head>
 <body>
 {% if not not_ready %}<button type="button" class="print" onclick="window.print()">Print</button>{% endif %}
-<article class="sheet">
-  <header>
-    <p class="kicker">Website check</p>
-    <h1>{{ b.name }}</h1>
-    <p class="where">{{ ([b.locality or (b.area or '').split(',')[0], b.city]|select|unique|join(', ')) }} · Checked on {{ checked_on }}</p>
-  </header>
-  <hr class="rule">
-
-  <div class="body{% if not screenshot %} wide{% endif %}">
-    <section>
-      <h2>{% if items %}What we found{% else %}What we checked{% endif %}</h2>
-      {% if items %}
-      <ol>
-        {% for f in items %}
-        <li class="sev-{{ f.severity }}">
-          <span class="sev">{{ {3: 'Serious', 2: 'Problem', 1: 'Minor'}[f.severity] }}</span>
-          <span>{{ f.label }}{% if f.value %}: <span class="val">{{ f.value }}</span>{% endif %}</span>
-        </li>
-        {% endfor %}
-      </ol>
-      {% else %}
-      <p class="empty">Nothing wrong found on the last check.</p>
-      {% endif %}
-      {% if locality %}
-      <p class="local">{{ locality.working }} of {{ locality.checked }} {{ locality.kind }} in {{ locality.place }} that we checked have a working website.</p>
-      {% endif %}
-      <p class="source">
-        {% if site_class == 'none' %}{{ b.name }} has no website. Checked on {{ checked_on }}.
-        {% elif run.psi_score is not none %}Measured on {{ checked_on }} with Google PageSpeed Insights{% if run.field_data %} (real-visitor data from Google){% endif %}.
-        {% elif site_class in ('real', 'broken') %}Checked on {{ checked_on }} by visiting the website.
-        {% else %}Checked on {{ checked_on }} by following the website link on your listing.{% endif %}
-      </p>
-    </section>
-    {% if screenshot %}
-    <figure>
-      <img src="{{ screenshot }}" alt="Your website on a phone, as Google's test saw it">
-      <figcaption>Your website on a phone today</figcaption>
-    </figure>
-    {% endif %}
-  </div>
-
-  <footer>
-    {% if not_ready %}
-    <p class="not-ready" role="alert"><strong>Not ready to print:</strong> {{ not_ready }}</p>
-    {% else %}
-    <div class="studio">
-      {% if sender.name %}<p class="name">{{ sender.name }}</p>{% endif %}
-      {% if sender.business %}<p>{{ sender.business }}{% if sender.city %}, {{ sender.city }}{% endif %}</p>{% endif %}
-      {% if sender.phone %}<p>{{ sender.phone }}</p>{% endif %}
-      {% if sender.email %}<p>{{ sender.email }}</p>{% endif %}
-    </div>
-    {% endif %}
-    {% if qr_svg %}
-    <div class="qr">{{ qr_svg|safe }}{{ qr_label }}</div>
-    {% endif %}
-  </footer>
-</article>
+{% include "_report_sheet.html" %}
 </body>
 </html>
