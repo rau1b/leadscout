@@ -18,15 +18,28 @@ CATEGORY_PLURALS = {
 
 GOOGLE_SITES_CLOSED = 2024  # Google Business Profile websites (business.site) stopped working in March 2024
 
+# A category ending in one of these nouns pluralises it: "indian_restaurant" -> "Indian restaurants".
+PLURAL_NOUNS = {
+    "restaurant": "restaurants", "cafe": "cafes", "salon": "salons", "hotel": "hotels", "gym": "gyms", "school": "schools",
+    "academy": "academies", "studio": "studios", "clinic": "clinics", "store": "stores", "shop": "shops", "agency": "agencies",
+    "centre": "centres", "center": "centers", "service": "services", "dentist": "dentists", "doctor": "doctors",
+    "lawyer": "lawyers", "architect": "architects", "photographer": "photographers", "bakery": "bakeries",
+    "pharmacy": "pharmacies",
+}
+PROPER_WORDS = {"indian", "south", "north", "goan", "chinese", "italian", "continental", "punjabi", "mughlai", "konkani", "thai",
+                "japanese", "mexican", "lebanese"}
+
+
 def nice_category(cat: str | None) -> str:
+    """A category in plain plural words: "south_indian_restaurant" -> "South Indian restaurants"."""
     if not cat:
         return "local businesses"
     if cat in CATEGORY_PLURALS:
         return CATEGORY_PLURALS[cat]
-    word = cat.replace("_", " ").strip()
-    if word.endswith(("service", "store", "shop", "agency", "studio", "center", "centre", "clinic")):
-        return word + "s"
-    return f"{word} businesses"
+    words = [w.capitalize() if w in PROPER_WORDS else w for w in cat.replace("_", " ").split()]
+    if words and words[-1] in PLURAL_NOUNS:
+        return " ".join(words[:-1] + [PLURAL_NOUNS[words[-1]]])
+    return " ".join(words) + " businesses"
 
 
 def possessive(name: str) -> str:
