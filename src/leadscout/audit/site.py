@@ -104,7 +104,11 @@ GENERIC_NAME_WORDS = {
     "restaurant", "hotel", "cafe", "bakery", "resort", "spa", "the", "and", "goa", "bar", "restro", "family",
     "pure", "veg", "guest", "house", "homestay", "stay", "inn", "lodge", "kitchen", "food", "foods", "pvt", "ltd", "shop",
     "store", "centre", "center", "clinic", "salon", "studio", "india", "indian", "new", "sweets", "dhaba", "beach",
+    "pizza", "grill", "chicken", "biryani", "momo", "burger", "takeaway", "fish", "seafood", "snacks", "fast",
 }
+# "Grill Chicken Near Dominos": what follows is a landmark, not part of the name.
+LANDMARK = re.compile(r"\b(?:near|opp\.?|opposite|behind)(?:\s|$)")
+MIN_WORDS = 20  # fewer visible words than this: a JavaScript-built or empty page, too little to judge
 
 
 def _words(text: str) -> list[str]:
@@ -120,18 +124,22 @@ def _host(url: str | None) -> str:
 def name_seen(soup: BeautifulSoup, business: dict | None, url: str | None = None) -> int | None:
     """Whether the page or its domain names the business: a distinctive word of its name (not a generic word or its
     locality) in the text or title, the name with spaces removed ("alakbar"), or either inside the domain
-    (andradesdental.com, alakbar.in; words of 4+ letters). None when the name has nothing distinctive to look for."""
+    (andradesdental.com, alakbar.in; words of 4+ letters). A domain that matches only a landmark in the name
+    ("Grill Chicken Near Dominos" on dominos.co.in) is someone else's. None when there's nothing distinctive to look for."""
     business = business or {}
     place = set(_words(business.get("locality") or ""))
-    raw = business.get("name") or ""
+    name = business.get("name") or ""
+    m = LANDMARK.search(name.lower())
+    raw, landmark = (name[:m.start()], name[m.end():]) if m else (name, "")
     tokens = [w for w in _words(raw) if w not in GENERIC_NAME_WORDS and w not in place]
     words = {w for w in tokens if len(w) >= 3}
     words |= {w[:-1] for w in words if w.endswith("s") and re.search(rf"\b{w[:-1]}['\u2019]s\b", raw.lower())}  # "andrade"
     squashed = "".join(tokens)
-    if not words and len(squashed) < 4:
-        return None
-    text_words = _words(soup.get_text(" "))
     host = _host(url)
+    landmarks = {w for w in _words(landmark) if len(w) >= 4 and w not in GENERIC_NAME_WORDS and w not in place}
+    if not words and len(squashed) < 4:
+        return 0 if any(w in host for w in landmarks) else None
+    text_words = _words(soup.get_text(" "))
     found = (words & set(text_words)
              or (len(squashed) >= 4 and squashed in "".join(text_words))
              or any(len(w) >= 4 and w in host for w in words)
@@ -141,15 +149,16 @@ def name_seen(soup: BeautifulSoup, business: dict | None, url: str | None = None
 
 # Never part of a longer, spaced-out number: "+44 161 496 0000" holds no pincode or mobile.
 INDIAN_MOBILE = re.compile(r"(?<![\d+])(?<!\d[\s-])(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?![\s-]?\d)")
-# shortcut: any standalone 6-digit number counts as a pincode (a "100000" price too); check the first digits if that misleads.
 PINCODE = re.compile(r"(?<!\d)(?<!\d[\s-])[1-9]\d{2}\s?\d{3}(?![\s-]?\d)")
 
 
 def india_seen(soup: BeautifulSoup, business: dict | None, url: str | None = None) -> int:
-    """Whether the page or its domain shows an Indian business: "India" or "Goa", the business's city, area or
-    locality, +91 or an Indian mobile number, a 6-digit pincode, or a .in domain."""
+    """Whether the page or its domain shows an Indian business: "India" or "Goa" on the page or in the domain, the
+    business's city, area or locality, +91 or an Indian mobile number, its own pincode (or one sharing its first 3
+    digits), or a .in domain."""
     business = business or {}
-    if _host(url).endswith(".in"):
+    host = _host(url)
+    if host.endswith(".in") or "goa" in host or "india" in host:
         return 1
     text = soup.get_text(" ") + " " + " ".join(a.get("href", "") for a in soup.select('a[href^="tel:"]'))
     words = set(_words(text))
@@ -161,7 +170,10 @@ def india_seen(soup: BeautifulSoup, business: dict | None, url: str | None = Non
     joined = " " + " ".join(_words(text)) + " "
     if any((p in words) if " " not in p else (f" {p} " in joined) for p in places if p):
         return 1
-    return int("+91" in text or bool(INDIAN_MOBILE.search(text)) or bool(PINCODE.search(text)))
+    post = re.sub(r"\D", "", business.get("postcode") or "")
+    pins = {re.sub(r"\D", "", m.group(0)) for m in PINCODE.finditer(text)}
+    own_pin = len(post) == 6 and any(p == post or p[:3] == post[:3] for p in pins)  # a bare 6-digit number may be a price
+    return int("+91" in text or bool(INDIAN_MOBILE.search(text)) or own_pin)
 
 
 def check_html(html: str, business: dict | None = None, url: str | None = None) -> dict:
@@ -184,6 +196,11 @@ def check_html(html: str, business: dict | None = None, url: str | None = None) 
         generator = (generator + f" + jQuery {jq.group(1)}").strip(" +")
     if "shockwave-flash" in low or ".swf" in low:
         generator = (generator + " + Flash").strip(" +")
+    title = soup.title.get_text(" ", strip=True).lower() if soup.title else ""
+    # Little text AND no scripts = an empty page. Little text WITH scripts is usually a JavaScript site.
+    parked = (any(p in low for p in PARKED) or "for sale" in title
+              or (len(soup.get_text(strip=True)) < 80 and not soup.find("script")))
+    judge = not parked and len(_words(soup.get_text(" "))) >= MIN_WORDS  # too little text to say whose site it is
     return {
         "viewport": int(soup.find("meta", attrs={"name": re.compile("^viewport$", re.I)}) is not None),
         "copyright_year": max(years) if years else None,
@@ -196,11 +213,10 @@ def check_html(html: str, business: dict | None = None, url: str | None = None) 
         "has_description": int(bool(desc and (desc.get("content") or "").strip())),
         "has_schema": int(has_local_schema(soup)),
         **contact_seen(soup, business),
-        "name_on_page": name_seen(soup, business, url),
-        "india_on_page": india_seen(soup, business, url),
+        "name_on_page": name_seen(soup, business, url) if judge else None,
+        "india_on_page": india_seen(soup, business, url) if judge else None,
         "emails": extract_emails(html, soup),
-        # Little text AND no scripts = an empty page. Little text WITH scripts is usually a JavaScript site.
-        "parked": any(p in low for p in PARKED) or (len(soup.get_text(strip=True)) < 80 and not soup.find("script")),
+        "parked": parked,
     }
 
 
@@ -284,6 +300,8 @@ async def crawl(client: httpx.AsyncClient, base: str, soup: BeautifulSoup, guess
         for k in SITE_WIDE:
             if page[k]:
                 found[k] = 1  # a miss here never overrides the home page's own answer
+            elif page[k] == 0 and k in ("name_on_page", "india_on_page"):
+                found.setdefault(k, 0)  # a readable page that doesn't show it, when the home page was too empty to say
     return found
 
 

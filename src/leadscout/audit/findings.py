@@ -155,9 +155,11 @@ PAGE_CHECKS = (speed, viewport, https, copyright_year, expiring, technology, con
 
 def not_theirs(b, a):
     """The listing's link opens a working site that never names the business, or shows no sign of being in India:
-    probably someone else's site. Unknown (null) checks prove nothing."""
-    if a.get("name_on_page") == 0 or a.get("india_on_page") == 0:
-        yield _f("website_not_theirs", 3, None, a.get("final_url") or b.get("website"))
+    probably someone else's site. Unknown (null) checks prove nothing. Your own verdict (site_verdicts) always wins."""
+    verdict = a.get("site_verdict")
+    if verdict == "not_theirs" or (verdict != "theirs" and (a.get("name_on_page") == 0 or a.get("india_on_page") == 0)):
+        yield _f("website_not_theirs", 3, None, a.get("final_url") or b.get("website"),
+                 "You marked it: not their website" if verdict else None)
 
 
 def build(business_row, audit_row) -> list[dict]:
@@ -179,7 +181,8 @@ RUN_COLS = ("started_at", "finished_at", "psi_score", "lcp_s", "cls", "inp_ms", 
 def record(con, business_id: str, run: dict, actor: str = "system", log: bool = True) -> list[dict]:
     """Add an audit_runs row and its findings from the business's current audits row. Doesn't commit."""
     b = con.execute("select * from businesses where id = ?", (business_id,)).fetchone()
-    a = con.execute("select * from audits where business_id = ?", (business_id,)).fetchone()
+    a = con.execute("select a.*, v.verdict as site_verdict from audits a left join site_verdicts v on v.business_id = a.business_id "
+                    "where a.business_id = ?", (business_id,)).fetchone()
     found = build(b, a)
     cur = con.execute(f"insert into audit_runs (business_id, {', '.join(RUN_COLS)}) values (?, {', '.join('?' * len(RUN_COLS))})",
                       (business_id, *(run.get(c) for c in RUN_COLS)))
@@ -188,6 +191,13 @@ def record(con, business_id: str, run: dict, actor: str = "system", log: bool = 
     if log:  # codes and a count only: no email, phone or page text in events (C7)
         log_event(con, "findings_updated", business_id, actor=actor, codes=[f["code"] for f in found], count=len(found))
     return found
+
+
+def refresh(con, business_id: str) -> list[dict]:
+    """Rebuild this business's findings from its stored audit (e.g. after you mark whose website it is), as a new run
+    copying the latest run's measurements. No network. Doesn't commit."""
+    last = con.execute("select * from audit_runs where business_id = ? order by id desc limit 1", (business_id,)).fetchone()
+    return record(con, business_id, {**dict(last or {}), "started_at": None}, actor="dashboard")
 
 
 def backfill(con) -> int:

@@ -127,10 +127,11 @@ LEAD_SQL = """
 select b.id, b.name, b.category, b.basic_category, b.locality, b.area, b.city, b.address, b.website, b.phone, b.phone_type, b.socials, b.source,
        a.site_class, a.fetch_error, a.perf_score, a.lcp_s, a.https, a.viewport, a.copyright_year, a.generator,
        a.has_whatsapp, a.has_tel, a.final_url, a.domain_registered, a.domain_expires, a.cert_expires, a.tech, a.cms_version,
+       a.name_on_page, a.india_on_page, v.verdict as site_verdict,
        l.score, l.reasons, l.status, l.email, l.updated_at,
        p.subject, p.body, p.whatsapp, p.source as pitch_source, p.approved
 from leads l join businesses b on b.id = l.business_id join audits a on a.business_id = b.id
-left join pitches p on p.business_id = b.id
+left join pitches p on p.business_id = b.id left join site_verdicts v on v.business_id = b.id
 """
 
 
@@ -468,4 +469,5 @@ from leadscout.web import settings_page  # noqa: E402,F401
 from leadscout.web import enrich  # noqa: E402,F401
 from leadscout.web import demos as demos_area  # noqa: E402,F401
 from leadscout.web import report  # noqa: E402,F401
+from leadscout.web import site_verdict  # noqa: E402,F401
 from leadscout.web import pipeline  # noqa: E402,F401

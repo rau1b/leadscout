@@ -95,17 +95,19 @@ def test_missing_chain_names_key_uses_the_defaults():
 # ---- name on the page ------------------------------------------------------------------------------
 
 BIZ = {"name": "Al Akbar Restaurant", "locality": "Mapusa", "phone": "+919822012345"}
+# Twenty-odd neutral words, so a fixture is a real page and not "too empty to judge" (site.MIN_WORDS).
+FILL = "<p>Open every day from morning until late in the evening with friendly service, warm welcome, good music and a quiet table for everyone who visits us.</p>"
 
 
 def test_name_on_page():
-    assert check_html("<html><head><title>Al Akbar | Mapusa</title></head><body>Hi</body></html>", BIZ)["name_on_page"] == 1
-    assert check_html("<p>Welcome to AL-AKBAR, the best biryani</p>", BIZ)["name_on_page"] == 1
+    assert check_html("<html><head><title>Al Akbar | Mapusa</title></head><body>Hi</body></html>" + FILL, BIZ)["name_on_page"] == 1
+    assert check_html("<p>Welcome to AL-AKBAR, the best biryani</p>" + FILL, BIZ)["name_on_page"] == 1
     # Only generic words and the locality match: that proves nothing.
-    assert check_html("<p>The best restaurant in Mapusa, Goa</p>", BIZ)["name_on_page"] == 0
-    assert check_html("<p>Akbarpur Travels</p>", BIZ)["name_on_page"] == 0  # whole words, not parts
-    assert check_html("<p>Anything</p>", {"name": "The Goa Restaurant & Bar", "locality": "Mapusa"})["name_on_page"] is None
-    assert check_html("<p>Anything</p>", {"name": "Mapusa Bakery", "locality": "Mapusa"})["name_on_page"] is None
-    assert check_html("<p>Anything</p>")["name_on_page"] is None
+    assert check_html("<p>The best restaurant in Mapusa, Goa</p>" + FILL, BIZ)["name_on_page"] == 0
+    assert check_html("<p>Akbarpur Travels</p>" + FILL, BIZ)["name_on_page"] == 0  # whole words, not parts
+    assert check_html("<p>Anything</p>" + FILL, {"name": "The Goa Restaurant & Bar", "locality": "Mapusa"})["name_on_page"] is None
+    assert check_html("<p>Anything</p>" + FILL, {"name": "Mapusa Bakery", "locality": "Mapusa"})["name_on_page"] is None
+    assert check_html("<p>Anything</p>" + FILL)["name_on_page"] is None
 
 
 # ---- website_not_theirs ------------------------------------------------------------------------------
@@ -185,7 +187,7 @@ def test_recheck_fills_new_checks_and_keeps_pagespeed(con, monkeypatch):
 # ---- the real cases from the Goa run (PR #22 follow-up) -------------------------------------------------
 
 def _verdict(name, locality, url, html, **biz):
-    page = check_html(html, {"name": name, "locality": locality, **biz}, url)
+    page = check_html(html + FILL, {"name": name, "locality": locality, **biz}, url)
     audit_row = {**REAL, "final_url": url, "name_on_page": page["name_on_page"], "india_on_page": page["india_on_page"]}
     return "not theirs" if "website_not_theirs" in {f["code"] for f in findings.build({"name": name}, audit_row)} else "theirs"
 
@@ -213,10 +215,10 @@ def test_real_cases(name, locality, url, html, expected):
 def test_name_matching_details():
     biz = {"name": "Andrade's Dental Care", "locality": "Panaji"}
     for text in ("Andrades clinic", "Dr Andrade, dentist", "ANDRADE'S"):
-        assert check_html(f"<p>{text}</p>", biz)["name_on_page"] == 1, text
-    assert check_html("<p>Dentist</p>", biz, "https://smile.in/")["name_on_page"] == 0
-    assert check_html("<p>Dentist</p>", {"name": "Navtara Veg Restaurant"}, "https://www.navtara.in/")["name_on_page"] == 1
-    assert check_html("<p>x</p>", {"name": "Joy Cafe"}, "https://joyful-stays.com/")["name_on_page"] == 0  # 3-letter words: page only
+        assert check_html(f"<p>{text}</p>" + FILL, biz)["name_on_page"] == 1, text
+    assert check_html("<p>Dentist</p>" + FILL, biz, "https://smile.in/")["name_on_page"] == 0
+    assert check_html("<p>Dentist</p>" + FILL, {"name": "Navtara Veg Restaurant"}, "https://www.navtara.in/")["name_on_page"] == 1
+    assert check_html("<p>x</p>" + FILL, {"name": "Joy Cafe"}, "https://joyful-stays.com/")["name_on_page"] == 0  # 3-letter words: page only
 
 
 @pytest.mark.parametrize("html,url,biz,india", [
@@ -226,9 +228,150 @@ def test_name_matching_details():
     ("<p>Off Feira Alta</p>", "https://x.com/", {"area": "Feira Alta, Mapusa"}, 1),
     ("<p>Call +91 832 2250000</p>", "https://x.com/", {}, 1),
     ('<a href="tel:9822012345">Call</a>', "https://x.com/", {}, 1),
-    ("<p>PIN 403507</p>", "https://x.com/", {}, 1),
+    ("<p>PIN 403507</p>", "https://x.com/", {"postcode": "403507"}, 1),
+    ("<p>PIN 403521</p>", "https://x.com/", {"postcode": "403507"}, 1),  # same first 3 digits
+    ("<p>Price 129792</p>", "https://x.com/", {"postcode": "403507"}, 0),  # a 6-digit price isn't their pincode
+    ("<p>PIN 403507</p>", "https://x.com/", {}, 0),  # no postcode to compare with
+    ("<p>Nothing here</p>", "https://andaluziagoa.com/", {}, 1),
+    ("<p>Nothing here</p>", "https://indiabites.com/", {}, 1),
     ("<p>Nothing here</p>", "https://x.co.in/", {}, 1),
     ("<p>Nothing here</p>", "https://x.com/", {}, 0),
 ])
 def test_india_signs(html, url, biz, india):
-    assert check_html(html, biz, url)["india_on_page"] == india
+    assert check_html(html + FILL, biz, url)["india_on_page"] == india
+
+
+# ---- last round: near-empty pages, landmarks, pincodes, for-sale pages, cards, your own verdict ----------
+
+JS_SHELL = '<html><head><title>Andaluzia</title></head><body><div id="root"></div><script src="/app.js"></script></body></html>'
+
+
+def test_near_empty_page_says_nothing_about_whose_site():
+    page = check_html(JS_SHELL, {"name": "Andaluzia Homestay Goa", "locality": "Bardez"}, "https://andaluziagoa.com/")
+    assert page["name_on_page"] is None and page["india_on_page"] is None
+    assert _verdict("Andaluzia Homestay Goa", "Bardez", "https://andaluziagoa.com/", JS_SHELL) == "theirs"
+
+
+def test_near_empty_home_with_a_readable_page_that_lacks_india(con):
+    import asyncio
+
+    from leadscout.audit.site import audit_site
+
+    pages = {"/": JS_SHELL.replace("</body>", '<a href="/contact">Contact</a></body>'),
+             "/contact": "<html><body><p>Annapurna, 1234 Broadway, Oakland, CA 94612.</p>" + FILL + "</body></html>"}
+
+    async def go():
+        async with httpx.AsyncClient() as client:
+            return await audit_site(client, "https://annapurnaoakland.com/", {"name": "Annapurna Restaurant", "locality": "Bardez"})
+
+    with respx.mock:
+        respx.get("https://annapurnaoakland.com/robots.txt").mock(return_value=httpx.Response(404))
+        for path, html in pages.items():
+            respx.get(f"https://annapurnaoakland.com{path}").mock(return_value=httpx.Response(200, html=html))
+        r = asyncio.run(go())
+    assert (r["name_on_page"], r["india_on_page"]) == (1, 0)  # the readable contact page decides
+
+
+def test_landmarks_and_food_words_are_not_the_name():
+    pizza_hut = "<title>Pizza Hut India</title><p>Order pizza online from Pizza Hut.</p>"
+    assert _verdict("US Pizza Official", "Salcete", "https://www.pizzahut.co.in/", pizza_hut) == "not theirs"
+    dominos = "<title>Domino's Pizza India</title><p>Order pizza online from Domino's.</p>"
+    assert _verdict("Grill Chicken Near Dominos Madgaon", "Margao", "https://www.dominos.co.in/", dominos) == "not theirs"
+    assert check_html("<p>Grill chicken</p>" + FILL, {"name": "Grill Chicken Opp. Bus Stand"})["name_on_page"] is None
+
+
+def test_for_sale_page_is_parked(con):
+    import asyncio
+
+    from leadscout.audit.site import audit_site
+
+    sale = "<html><head><title>ROYALFOODS.CO.UK - For Sale</title></head><body><p>Make an offer: 129792</p>" + FILL + "</body></html>"
+    assert check_html(sale, {"name": "Royal Foods Mapusa", "postcode": "403507"})["parked"] is True
+    assert check_html(sale, {"name": "Royal Foods Mapusa", "postcode": "403507"})["india_on_page"] is None
+
+    async def go():
+        async with httpx.AsyncClient() as client:
+            return await audit_site(client, "https://www.royalfoods.co.uk/", {"name": "Royal Foods Mapusa"})
+
+    with respx.mock:
+        respx.get("https://www.royalfoods.co.uk/").mock(return_value=httpx.Response(200, html=sale))
+        r = asyncio.run(go())
+    assert r["site_class"] == "broken" and r.get("fetch_error") is None
+    assert [f["code"] for f in findings.build({"name": "Royal Foods Mapusa"}, r)] == ["site_parked"]
+
+
+@pytest.mark.parametrize("url", ["https://qr.webcard.in/kerala-cafe", "https://bio.link/x", "https://beacons.ai/x", "https://taplink.cc/x"])
+def test_cards_and_link_in_bio_pages_are_listings(url):
+    assert classify_static(url) == "directory_only"
+
+
+# ---- your own verdict -----------------------------------------------------------------------------------
+
+@pytest.fixture
+def client():
+    from leadscout.web.app import app
+
+    return TestClient(app, base_url="http://127.0.0.1:8000")
+
+
+def _working_lead(con, bid, name_on_page):
+    _business(con, bid, name=f"Clinic {bid}", website=f"https://{bid}.in", category="dentist", phone_type="mobile")
+    audit.save(con, bid, {**REAL, "viewport": 0, "name_on_page": name_on_page, "india_on_page": 1})
+    con.execute("insert into leads (business_id, score, status, updated_at) values (?, 0, 'new', 'x')", (bid,))
+    con.commit()
+    scoring.score_all(con, _cfg())
+
+
+def _state(con, bid):
+    codes = {f["code"] for f in findings.latest(con, bid).get(bid, [])}
+    status = con.execute("select status from leads where business_id = ?", (bid,)).fetchone()[0]
+    return "website_not_theirs" in codes, status
+
+
+def test_your_verdict_beats_the_rule_both_ways(con, client):
+    _working_lead(con, "flagged", name_on_page=0)
+    _working_lead(con, "clean", name_on_page=1)
+    assert _state(con, "flagged") == (True, "excluded") and _state(con, "clean") == (False, "new")
+
+    r = client.post("/leads/flagged/site-verdict", data={"verdict": "theirs"}, follow_redirects=False)
+    assert r.status_code == 303 and "Marked%20as%20their%20website" in r.headers["location"]
+    assert _state(con, "flagged") == (False, "new")  # rescored on click
+    assert client.get("/leads/flagged/report").status_code == 200
+    assert "You marked: their website." in client.get("/leads/flagged").text
+
+    client.post("/leads/clean/site-verdict", data={"verdict": "not_theirs"})
+    assert _state(con, "clean") == (True, "excluded")
+    assert client.get("/leads/clean/report").status_code == 404
+    shown = findings.latest(con, "clean")["clean"][0]
+    assert shown["evidence_text"] == "You marked it: not their website"
+
+    # A re-audit doesn't undo it.
+    audit.save(con, "flagged", {**REAL, "viewport": 0, "name_on_page": 0, "india_on_page": 0})
+    con.commit()
+    assert _state(con, "flagged")[0] is False
+
+    client.post("/leads/flagged/site-verdict", data={"verdict": "clear"})
+    assert _state(con, "flagged") == (True, "excluded")
+    assert con.execute("select count(*) from site_verdicts").fetchone()[0] == 1
+
+
+def test_verdict_buttons_only_for_working_sites_and_bad_values_refused(con, client):
+    _working_lead(con, "w", name_on_page=1)
+    _business(con, "n", website=None)
+    audit.save(con, "n", {"site_class": "none"})
+    con.execute("insert into leads (business_id, score, status, updated_at) values ('n', 70, 'new', 'x')")
+    con.commit()
+    assert 'name="verdict" value="not_theirs"' in client.get("/leads/w").text
+    assert 'name="verdict"' not in client.get("/leads/n").text
+    assert client.post("/leads/n/site-verdict", data={"verdict": "theirs"}).status_code == 404
+    assert client.post("/leads/w/site-verdict", data={"verdict": "maybe"}).status_code == 400
+
+
+def test_forget_removes_the_verdict(con, client):
+    from leadscout.compliance import forget
+
+    _working_lead(con, "a", name_on_page=0)
+    client.post("/leads/a/site-verdict", data={"verdict": "theirs"})
+    phone = con.execute("select phone from businesses where id = 'a'").fetchone()[0]
+    assert forget(con, phone)[0] == 1
+    assert con.execute("select count(*) from site_verdicts").fetchone()[0] == 0
