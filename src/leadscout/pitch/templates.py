@@ -19,15 +19,22 @@ CATEGORY_PLURALS = {
 GOOGLE_SITES_CLOSED = 2024  # Google Business Profile websites (business.site) stopped working in March 2024
 
 # A category ending in one of these nouns pluralises it: "indian_restaurant" -> "Indian restaurants".
+# Indian English: "center" and "centre" are both "centres".
 PLURAL_NOUNS = {
     "restaurant": "restaurants", "cafe": "cafes", "salon": "salons", "hotel": "hotels", "gym": "gyms", "school": "schools",
     "academy": "academies", "studio": "studios", "clinic": "clinics", "store": "stores", "shop": "shops", "agency": "agencies",
-    "centre": "centres", "center": "centers", "service": "services", "dentist": "dentists", "doctor": "doctors",
+    "centre": "centres", "center": "centres", "service": "services", "dentist": "dentists", "doctor": "doctors",
     "lawyer": "lawyers", "architect": "architects", "photographer": "photographers", "bakery": "bakeries",
     "pharmacy": "pharmacies",
 }
 PROPER_WORDS = {"indian", "south", "north", "goan", "chinese", "italian", "continental", "punjabi", "mughlai", "konkani", "thai",
                 "japanese", "mexican", "lebanese"}
+
+
+def category_of(f) -> str | None:
+    """The category a lead is named by everywhere (pitch, printed report): Overture's plain basic_category (contract C3),
+    else the detailed category."""
+    return f.get("basic_category") or f.get("category")
 
 
 def nice_category(cat: str | None) -> str:
@@ -65,7 +72,7 @@ def problem(f: dict) -> tuple[str, str]:
     if "no_website" in by_code:
         return (
             f"{n} has no website yet",
-            f"When people in {place_of(f, 'your area')} search for {nice_category(f['category'])}, {n} shows up "
+            f"When people in {place_of(f, 'your area')} search for {nice_category(category_of(f))}, {n} shows up "
             "with no website to click. Most of them pick a competitor who has one.",
         )
     if "dead_google_site" in by_code:
@@ -179,7 +186,7 @@ def render(f: dict, cfg) -> dict:
     subject, prob = problem(f)
     body = (
         f"Hi {f['name']} team,\n\n"
-        f"I came across {f['name']} while looking at {nice_category(f['category'])} in {place_of(f, s['city'])}.\n\n"
+        f"I came across {f['name']} while looking at {nice_category(category_of(f))} in {place_of(f, s['city'])}.\n\n"
         f"{prob}\n\n"
         f"{location_line(f, cfg)} Would you like {p['offer']}? No cost and no obligation; "
         "if you like it, we can talk about the rest.\n\n"
