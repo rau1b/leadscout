@@ -176,3 +176,23 @@ def test_suppressed_lead_gets_404_and_no_link(con, client):
     forget(con, "+919000000001")
     assert client.get("/leads/ok/report").status_code == 404
     assert client.get("/leads/nobody/report").status_code == 404
+
+
+# ---- category plurals (pitch.templates.nice_category) ---------------------------------------------
+
+@pytest.mark.parametrize("cat,plural", [
+    ("indian_restaurant", "Indian restaurants"),
+    ("south_indian_restaurant", "South Indian restaurants"),
+    ("goan_restaurant", "Goan restaurants"),
+    ("cafe", "cafes"), ("hair_salon", "hair salons"), ("hotel", "hotels"), ("yoga_studio", "yoga studios"),
+    ("dance_academy", "dance academies"), ("eye_clinic", "eye clinics"), ("shoe_store", "shoe stores"),
+    ("travel_agency", "travel agencies"), ("tuition_centre", "tuition centres"), ("car_service", "car services"),
+    ("doctor", "doctors"), ("photographer", "photographers"), ("bakery", "bakeries"), ("pharmacy", "pharmacies"),
+    ("dentist", "dentists"), ("beauty_salon", "beauty salons"),  # CATEGORY_PLURALS overrides still win
+    ("thai_massage", "Thai massage businesses"), ("plumber", "plumber businesses"),  # last fallback
+    (None, "local businesses"),
+])
+def test_category_plurals(cat, plural):
+    from leadscout.pitch.templates import nice_category
+
+    assert nice_category(cat) == plural
