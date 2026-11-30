@@ -107,20 +107,64 @@ GENERIC_NAME_WORDS = {
 }
 
 
-def name_seen(soup: BeautifulSoup, business: dict | None) -> int | None:
-    """Whether a distinctive word of the business name (not a generic word or its locality) is in the page text or
-    title. None when the name has no distinctive word, or there's no business to compare with."""
+def _words(text: str) -> list[str]:
+    """Lowercased words, apostrophes dropped ("Andrade's" -> "andrades"), other punctuation a space."""
+    return re.findall(r"[a-z0-9]+", re.sub(r"['\u2019`]", "", (text or "").lower()))
+
+
+def _host(url: str | None) -> str:
+    host = (urlparse(url or "").hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def name_seen(soup: BeautifulSoup, business: dict | None, url: str | None = None) -> int | None:
+    """Whether the page or its domain names the business: a distinctive word of its name (not a generic word or its
+    locality) in the text or title, the name with spaces removed ("alakbar"), or either inside the domain
+    (andradesdental.com, alakbar.in; words of 4+ letters). None when the name has nothing distinctive to look for."""
     business = business or {}
-    place = set(re.findall(r"[a-z0-9]+", (business.get("locality") or "").lower()))
-    words = {w for w in re.findall(r"[a-z0-9]+", (business.get("name") or "").lower())
-             if len(w) >= 3 and w not in GENERIC_NAME_WORDS and w not in place}
-    if not words:
+    place = set(_words(business.get("locality") or ""))
+    raw = business.get("name") or ""
+    tokens = [w for w in _words(raw) if w not in GENERIC_NAME_WORDS and w not in place]
+    words = {w for w in tokens if len(w) >= 3}
+    words |= {w[:-1] for w in words if w.endswith("s") and re.search(rf"\b{w[:-1]}['\u2019]s\b", raw.lower())}  # "andrade"
+    squashed = "".join(tokens)
+    if not words and len(squashed) < 4:
         return None
-    text = set(re.findall(r"[a-z0-9]+", soup.get_text(" ").lower()))
-    return int(bool(words & text))
+    text_words = _words(soup.get_text(" "))
+    host = _host(url)
+    found = (words & set(text_words)
+             or (len(squashed) >= 4 and squashed in "".join(text_words))
+             or any(len(w) >= 4 and w in host for w in words)
+             or (len(squashed) >= 4 and squashed in host.replace("-", "")))
+    return int(bool(found))
 
 
-def check_html(html: str, business: dict | None = None) -> dict:
+# Never part of a longer, spaced-out number: "+44 161 496 0000" holds no pincode or mobile.
+INDIAN_MOBILE = re.compile(r"(?<![\d+])(?<!\d[\s-])(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?![\s-]?\d)")
+# shortcut: any standalone 6-digit number counts as a pincode (a "100000" price too); check the first digits if that misleads.
+PINCODE = re.compile(r"(?<!\d)(?<!\d[\s-])[1-9]\d{2}\s?\d{3}(?![\s-]?\d)")
+
+
+def india_seen(soup: BeautifulSoup, business: dict | None, url: str | None = None) -> int:
+    """Whether the page or its domain shows an Indian business: "India" or "Goa", the business's city, area or
+    locality, +91 or an Indian mobile number, a 6-digit pincode, or a .in domain."""
+    business = business or {}
+    if _host(url).endswith(".in"):
+        return 1
+    text = soup.get_text(" ") + " " + " ".join(a.get("href", "") for a in soup.select('a[href^="tel:"]'))
+    words = set(_words(text))
+    places = {"india", "goa"}
+    for key in ("city", "area", "locality"):
+        for part in (business.get(key) or "").split(","):
+            if part.strip():
+                places.add(" ".join(_words(part)))
+    joined = " " + " ".join(_words(text)) + " "
+    if any((p in words) if " " not in p else (f" {p} " in joined) for p in places if p):
+        return 1
+    return int("+91" in text or bool(INDIAN_MOBILE.search(text)) or bool(PINCODE.search(text)))
+
+
+def check_html(html: str, business: dict | None = None, url: str | None = None) -> dict:
     soup = BeautifulSoup(html, "html.parser")
     low = html.lower()
     links = [a.get("href", "") for a in soup.find_all("a")]
@@ -152,7 +196,8 @@ def check_html(html: str, business: dict | None = None) -> dict:
         "has_description": int(bool(desc and (desc.get("content") or "").strip())),
         "has_schema": int(has_local_schema(soup)),
         **contact_seen(soup, business),
-        "name_on_page": name_seen(soup, business),
+        "name_on_page": name_seen(soup, business, url),
+        "india_on_page": india_seen(soup, business, url),
         "emails": extract_emails(html, soup),
         # Little text AND no scripts = an empty page. Little text WITH scripts is usually a JavaScript site.
         "parked": any(p in low for p in PARKED) or (len(soup.get_text(strip=True)) < 80 and not soup.find("script")),
@@ -213,7 +258,8 @@ async def _robots(client: httpx.AsyncClient, base: str) -> RobotFileParser:
 
 
 # Seen on any crawled page counts. Title and description are the home page's own.
-SITE_WIDE = ("has_whatsapp", "has_tel", "has_maps", "has_form", "has_schema", "phone_on_page", "address_on_page", "name_on_page")
+SITE_WIDE = ("has_whatsapp", "has_tel", "has_maps", "has_form", "has_schema", "phone_on_page", "address_on_page", "name_on_page",
+             "india_on_page")
 
 
 async def crawl(client: httpx.AsyncClient, base: str, soup: BeautifulSoup, guess_contact: bool, business: dict | None = None) -> dict:
@@ -233,7 +279,7 @@ async def crawl(client: httpx.AsyncClient, base: str, soup: BeautifulSoup, guess
             continue
         if r.status_code >= 400 or "html" not in r.headers.get("content-type", "html"):
             continue
-        page = check_html(text, business)
+        page = check_html(text, business, u)
         found["emails"] |= page["emails"]
         for k in SITE_WIDE:
             if page[k]:
@@ -319,7 +365,7 @@ async def audit_site(client: httpx.AsyncClient, url: str, business: dict | None 
     if "html" not in resp.headers.get("content-type", "html"):
         result["site_class"] = "real"
         return result
-    checks = check_html(text, business)
+    checks = check_html(text, business, str(resp.url))
     emails = checks.pop("emails")
     parked = checks.pop("parked")
     result.update(checks)
