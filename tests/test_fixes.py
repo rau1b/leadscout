@@ -200,7 +200,7 @@ def test_one_failing_business_does_not_stop_the_audit(con, monkeypatch):
     _business(con, "ok", "https://good.in")
     _business(con, "bad", "https://bad.in")
 
-    async def fake(client, url):
+    async def fake(client, url, business=None):
         if "bad" in url:
             raise RuntimeError("boom")
         return {"site_class": "real", "final_url": url, "https": 1}

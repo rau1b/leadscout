@@ -93,6 +93,19 @@ def pagespeed_retry():
     typer.echo(f"Checked {n} sites. Run `leadscout score` again to update scores.")
 
 
+findings_app = typer.Typer(help="Findings: the measured problems on each lead's website.", no_args_is_help=True)
+app.add_typer(findings_app, name="findings")
+
+
+@findings_app.command("backfill")
+def findings_backfill():
+    """Turn audits made before findings existed into findings (offline; safe to run again)."""
+    from leadscout.audit.findings import backfill
+
+    _, con = _ctx()
+    typer.echo(f"Backfilled {backfill(con)} audits.")
+
+
 @app.command()
 def score():
     """Score every audited business and pick out the leads."""

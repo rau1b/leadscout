@@ -177,7 +177,7 @@ def test_audit_saves_the_facts_and_the_lead_page_shows_them(home, monkeypatch):
     from leadscout import audit
     from leadscout.web.app import app
 
-    async def site(client, url):
+    async def site(client, url, business=None):
         return {"site_class": "real", "final_url": url, "https": 1, "tech": "WordPress, Elementor", "cms_version": "6.4.2"}
 
     async def facts(client, url, result, servers):

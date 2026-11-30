@@ -1,0 +1,17 @@
+{# Findings from the lead's latest audit run, most severe first: the measured fact, and where it was seen. #}
+<section class="findings">
+  <h2>Findings</h2>
+  {% if found %}
+  <ul>
+    {% for f in found %}
+    <li class="sev-{{ f.severity }}">
+      <span class="sev">{{ {3: 'Serious', 2: 'Problem', 1: 'Minor'}[f.severity] }}</span>
+      <span>{{ finding_labels.get(f.code, f.code) }}{% if f.value %}: <strong>{{ f.value }}{{ finding_units.get(f.code, '') }}</strong>{% endif %}</span>
+      {% if f.evidence_text or f.evidence_url %}<span class="ev">{% if f.evidence_text %}“{{ f.evidence_text }}” {% endif %}{% if f.evidence_url %}<a href="{{ f.evidence_url if '://' in f.evidence_url else 'http://' ~ f.evidence_url }}" target="_blank" rel="noopener">Seen here</a>{% endif %}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="hint">Nothing wrong found on the last check.</p>
+  {% endif %}
+</section>

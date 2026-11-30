@@ -33,6 +33,7 @@ leadscout find "dental,interior design" --area "Kukatpally, Hyderabad"
 leadscout audit                  # classify site, fetch up to 5 pages (robots.txt obeyed), HTML and tech checks,
                                  # domain dates (RDAP) and certificate expiry, PageSpeed
 leadscout pagespeed              # re-run PageSpeed later (e.g. after adding a key)
+leadscout findings backfill      # findings for audits made before findings existed (also runs by itself)
 leadscout score                  # 0-100 score, reasons, best deliverable email, dedupe, chains out
 leadscout enrich [--area ...]    # optional: match the best leads on Google Places (see below)
 leadscout pitch --templates 50   # or: --prepare 50, then /pitch-today in Claude Code, then --import
@@ -49,6 +50,14 @@ leadscout export leads.csv
 ```
 
 Website classes: none, social_only, directory_only, dead_google_site (business.site), free_subdomain, broken (expired domain = `fetch_error: dns`, HTTP errors, parked pages), real. Bot-protected sites (403/429/503) count as real.
+
+## Findings and screenshots
+
+Each audit adds an `audit_runs` row (PageSpeed performance, SEO, accessibility and best-practices scores; LCP, CLS and INP from real-user field data when Google has it) and one `findings` row per failed check: a stable code, severity 3/2/1 (no working site or unusable on a phone / a problem a customer would notice / nice to fix), the measured value and where it was seen. A passed check writes nothing. `audits` stays the latest summary per business. The checks live in `audit/findings.py` (`build()` is pure); pitches, scoring, the pitch number check and the lead page's Findings panel all read findings.
+
+Audits made before findings existed are backfilled from their stored columns, offline, the first time anything reads findings, or with `leadscout findings backfill`. It only touches audits that have no run, so running it again does nothing.
+
+PageSpeed's final mobile screenshot is saved to `data/screenshots/<first 16 hex of sha1(business id)>.jpg`; `audits.screenshot_path` holds `screenshots/<file>.jpg` (relative to `data/`, forward slashes; contract C2). `data/` is git-ignored. Forget, the retention purge and a restore delete screenshots whose business is gone.
 
 ## Searching by city
 
@@ -153,7 +162,7 @@ src/leadscout/
   cli.py, config.py, db.py, compliance.py, scoring.py, emailcheck.py
   migrations/ 0001_baseline.sql, ... (numbered schema changes); backups.py; settings.py (the Settings page's form and save)
   sources/   geo.py (Nominatim), overture.py, csv_import.py, common.py
-  audit/     classify.py, site.py, pagespeed.py, __init__.py (runner)
+  audit/     classify.py, site.py, pagespeed.py, domain.py, findings.py, screenshots.py, __init__.py (runner)
   pitch/     templates.py, jobs.py (Claude Code hand-off)
   demos/     __init__.py (builder), preview.py (publish, sync), cli.py, templates/ (one per vertical)
   mailer/    gmail.py, sender.py

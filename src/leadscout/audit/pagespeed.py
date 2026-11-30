@@ -5,12 +5,13 @@ import asyncio
 import httpx
 
 PSI = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
+CATEGORIES = ("PERFORMANCE", "SEO", "ACCESSIBILITY", "BEST_PRACTICES")
 
 
 async def run(client: httpx.AsyncClient, url: str, api_key: str = "") -> dict:
-    params = {"url": url, "strategy": "mobile", "category": "performance"}
+    params = [("url", url), ("strategy", "mobile"), *(("category", c) for c in CATEGORIES)]
     if api_key:
-        params["key"] = api_key
+        params.append(("key", api_key))
     for attempt in range(3):
         try:
             resp = await client.get(PSI, params=params, timeout=120)
@@ -27,20 +28,38 @@ async def run(client: httpx.AsyncClient, url: str, api_key: str = "") -> dict:
 
 
 def parse(data: dict) -> dict:
+    """Scores 0-100, LCP/CLS/INP (real-user field data when Google has it, else the lab run) and the
+    final screenshot as a data URL under "screenshot" (the caller saves it to a file)."""
     lh = data.get("lighthouseResult", {})
     audits = lh.get("audits", {})
-    score = lh.get("categories", {}).get("performance", {}).get("score")
+    cats = lh.get("categories", {})
+
+    def score(key):
+        s = cats.get(key, {}).get("score")
+        return round(s * 100) if s is not None else None
 
     def num(key):
         return audits.get(key, {}).get("numericValue")
 
-    lcp = num("largest-contentful-paint")
-    tbt = num("total-blocking-time")
-    cls = num("cumulative-layout-shift")
+    lcp, tbt, cls, inp = num("largest-contentful-paint"), num("total-blocking-time"), num("cumulative-layout-shift"), None
+    field = data.get("loadingExperience", {}).get("metrics", {})
+    if field:
+        def p75(key):
+            return field.get(key, {}).get("percentile")
+
+        lcp, inp = p75("LARGEST_CONTENTFUL_PAINT_MS") or lcp, p75("INTERACTION_TO_NEXT_PAINT")
+        if p75("CUMULATIVE_LAYOUT_SHIFT_SCORE") is not None:
+            cls = p75("CUMULATIVE_LAYOUT_SHIFT_SCORE") / 100  # field CLS comes as a whole number: 10 = 0.10
     return {
-        "perf_score": round(score * 100) if score is not None else None,
+        "perf_score": score("performance"),
+        "seo_score": score("seo"),
+        "a11y_score": score("accessibility"),
+        "best_practices_score": score("best-practices"),
         "lcp_s": round(lcp / 1000, 1) if lcp is not None else None,
         "tbt_ms": round(tbt) if tbt is not None else None,
         "cls": round(cls, 3) if cls is not None else None,
+        "inp_ms": round(inp) if inp is not None else None,
+        "field_data": int(bool(field)),
+        "screenshot": audits.get("final-screenshot", {}).get("details", {}).get("data"),
         "psi_error": None,
     }

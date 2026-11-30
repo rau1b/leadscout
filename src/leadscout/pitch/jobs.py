@@ -98,18 +98,21 @@ def _numbers(text: str) -> set[str]:
 
 
 def unmeasured_numbers(con, cfg, business_id: str, pitch: dict) -> list[str]:
-    """Numbers in a pitch that aren't in this lead's stored facts or the sender's details. Empty means it's clean."""
-    # Only fields a pitch may quote. Ids, timestamps, coordinates and our internal score are left out,
-    # or their digits would let invented figures like "20 years" through.
+    """Numbers in a pitch that aren't in this lead's latest findings, its business details or the sender's details.
+    Empty means it's clean."""
+    from leadscout.audit import findings
+
+    # Only what a pitch may quote. Ids, timestamps, coordinates, our internal score and audit numbers that aren't a
+    # finding are left out, or their digits would let invented figures like "20 years" through.
     row = con.execute(
-        """select b.name, b.address, b.locality, b.area, b.city, b.website, b.phone, l.email,
-                  a.final_url, a.perf_score, a.lcp_s, a.cls, a.tbt_ms, a.copyright_year, a.generator, a.status_code
-           from businesses b join audits a on a.business_id = b.id join leads l on l.business_id = b.id where b.id = ?""",
+        """select b.name, b.address, b.locality, b.area, b.city, b.website, b.phone, l.email
+           from businesses b join leads l on l.business_id = b.id where b.id = ?""",
         (business_id,),
     ).fetchone()
     if not row:
         return []
-    known = json.dumps(dict(row), ensure_ascii=False, default=str)
+    values = [f["value"] for f in findings.latest(con, business_id).get(business_id, [])]
+    known = json.dumps([dict(row), values], ensure_ascii=False, default=str)
     known += json.dumps({"sender": cfg.sender, "pitch": cfg.pitch}, ensure_ascii=False) + templates.OPT_OUT
     allowed = _numbers(known) | {"100", str(templates.GOOGLE_SITES_CLOSED)}  # "31/100" for a speed score
     for phone in (row["phone"], cfg.sender.get("phone")):

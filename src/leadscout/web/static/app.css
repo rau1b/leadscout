@@ -349,3 +349,12 @@ input[type=email], input[type=tel], input[type=url], input[type=number], input[t
 .google { margin-top: var(--s4); }
 .google dl { margin-top: var(--s2); }
 .google .hours { margin: 0; padding-left: 18px; }
+
+/* Findings panel on the lead page: severity as a coloured word, never a tile */
+.findings ul { list-style: none; margin: 0; padding: 0; }
+.findings li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 0 var(--s2); padding: 6px 0; border-top: 1px solid var(--rule); font-size: 16px; }
+.findings li:first-child { border-top: 0; padding-top: 0; }
+.findings .sev { font-size: 14px; font-weight: 600; color: var(--muted); }
+.findings .sev-3 .sev { color: var(--danger); }
+.findings .sev-2 .sev { color: var(--wine); }
+.findings .ev { grid-column: 2; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
