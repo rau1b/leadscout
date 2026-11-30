@@ -16,7 +16,8 @@ Last checked: 21 Nov 2026.
 
 ### Email
 
-- Send from a **separate outreach domain** (e.g. `getyourname.in` rather than your main one), on Zoho Mail or Google Workspace.
+- Send from **one separate Gmail account** used only for outreach, through the existing Gmail API. Run `leadscout gmail-login` again about once a week: logins made while the Google login setup is in Testing mode expire after 7 days. Never use several Gmail accounts to send more.
+- An own outreach domain (e.g. `getyourname.in` rather than your main one) is optional and for later, on Google Workspace; choose "Internal" in the Google login setup so logins don't expire. Not Zoho Mail or Proton: their terms ban unsolicited or bulk email.
 - Set up **SPF, DKIM and DMARC** before the first send. Gmail and Yahoo reject or spam-folder mail without them.
 - **Warm up** new inboxes: start around 10/day and stay under ~30–40/day per inbox.
 - Every email carries your real name, business name, city, phone number and a plain opt-out line ("Reply 'no' and I won't email again").
