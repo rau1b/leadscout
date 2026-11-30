@@ -43,7 +43,7 @@ LABELS = {
     "no_title": "No page title",
     "no_meta_description": "No description for Google",
     "no_local_schema": "No LocalBusiness data for Google",
-    "phone_not_on_page": "Business phone not on the site",
+    "phone_not_on_page": "Listed phone number not found on the site",
     "address_not_on_page": "Locality or pincode not on the site",
 }
 UNITS = {"slow_mobile_score": "/100", "slow_mobile_load": " s"}
@@ -142,7 +142,8 @@ def seo(b, a, url):
 def contact_details(b, a, url):
     """Compared with the business row: the audit stored only whether they were seen, never the phone itself."""
     if a.get("phone_on_page") == 0 and b.get("phone"):
-        yield _f("phone_not_on_page", 2, None, url)
+        # Severity 1: we look for the listing's number; the site may show another one, or one in an image.
+        yield _f("phone_not_on_page", 1, None, url)
     place = b.get("locality") or b.get("postcode")
     if a.get("address_on_page") == 0 and place:
         yield _f("address_not_on_page", 1, place, url)

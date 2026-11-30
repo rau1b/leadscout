@@ -67,6 +67,7 @@ def test_a_bad_page_has_every_page_finding():
     assert by["old_copyright"]["value"] == "2019" and by["old_copyright"]["evidence_text"] == "© 2019"
     assert by["outdated_tech"]["value"] == "WordPress 4.9.8, jQuery 1.12"
     assert by["address_not_on_page"]["value"] == "Panaji"
+    assert by["phone_not_on_page"]["severity"] == 1 and findings.LABELS["phone_not_on_page"] == "Listed phone number not found on the site"
     assert all(f["evidence_url"] == "https://smile.in/" for f in found)
     assert "9848012345" not in json.dumps(found) and "@" not in json.dumps(found)  # never the phone or an email
 
@@ -172,6 +173,15 @@ def test_screenshot_saved_under_a_windows_safe_name(con, tmp_path):
     assert (tmp_path / path).read_bytes() == JPEG
     run = con.execute("select psi_score, screenshot_path from audit_runs").fetchone()
     assert tuple(run) == (31, path)
+
+
+def test_reaudit_without_screenshot_deletes_the_old_one(con, tmp_path):
+    _business(con, "csv:1a2b3c")
+    audit.save(con, "csv:1a2b3c", {"site_class": "real", "final_url": "https://smile.in/", "screenshot": SHOT})
+    shot = tmp_path / con.execute("select screenshot_path from audits").fetchone()[0]
+    assert shot.exists()
+    audit.save(con, "csv:1a2b3c", {"site_class": "broken", "fetch_error": "dns"})
+    assert not shot.exists() and con.execute("select screenshot_path from audits").fetchone()[0] is None
 
 
 def test_retry_pagespeed_saves_screenshot_and_refreshes_findings(con, tmp_path):

@@ -37,7 +37,7 @@ Added by migration `0004_demos.sql`. One row per business: rebuilding a demo rep
 
 ## C7 details: events written so far
 
-- Find & qualify: `opted_out` (from `compliance.opt_out_business`).
+- Find & qualify: `opted_out` (from `compliance.opt_out_business`); `audit_done` (data: `site_class`) and `findings_updated` (data: `codes`, `count`), from each audit.
 - Show & close: `demo_built`, `demo_published` and `demo_expired` (data: `template`); `demo_viewed` (actor `preview-host`, no data).
 - Shared: `settings_changed` (data: the changed key names).
 

@@ -24,6 +24,8 @@ def save(con, business_id: str, result: dict, started_at: str | None = None) -> 
     shot = result.pop("screenshot", None)
     if shot:
         result["screenshot_path"] = screenshots.save(con, business_id, shot)
+    if not result.get("screenshot_path"):  # no new screenshot: the old one no longer shows this site
+        (screenshots.folder(con) / screenshots.file_name(business_id)).unlink(missing_ok=True)
     row = {f: result.get(f) for f in FIELDS}
     row["found_emails"] = json.dumps(sorted(result.get("found_emails") or []))
     row["business_id"] = business_id
