@@ -196,3 +196,26 @@ def test_category_plurals(cat, plural):
     from leadscout.pitch.templates import nice_category
 
     assert nice_category(cat) == plural
+
+
+def test_center_is_centres_in_indian_english():
+    from leadscout.pitch.templates import nice_category
+
+    assert nice_category("community_center") == "community centres" == nice_category("community_centre")
+
+
+def test_email_and_report_name_the_category_the_same_way(con, client):
+    from leadscout.pitch import jobs, templates
+
+    for i in range(5):
+        bid = f"c{i}"
+        con.execute("insert into businesses (id, source, name, basic_category, category, locality, city, website, fetched_at) "
+                    "values (?, 'overture', ?, 'cafe', 'coffee_shop', 'Panaji', 'Goa', ?, 'x')", (bid, f"Brew {i}", f"https://{bid}.in"))
+        audit.save(con, bid, {"site_class": "none"})
+        con.execute("insert into leads (business_id, score, status, updated_at) values (?, 70, 'new', 'x')", (bid,))
+    con.commit()
+    f = next(x for x in jobs.pending_facts(con, 0, 10) if x["id"] == "c0")
+    body = templates.render(f, config.load())["body"]
+    page = _text(client.get("/leads/c0/report").text)
+    assert "looking at cafes in Panaji" in body and "0 of 5 cafes in Panaji that we checked" in page
+    assert "coffee" not in body.lower() and "coffee" not in page.lower()

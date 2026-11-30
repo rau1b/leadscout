@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse
 from leadscout import config, db
 from leadscout.audit import findings
 from leadscout.compliance import lead_is_suppressed
-from leadscout.pitch.templates import nice_category
+from leadscout.pitch.templates import category_of, nice_category
 from leadscout.web.app import app, tpl
 
 MAX_FINDINGS = 5  # one A4 page
@@ -85,13 +85,13 @@ def screenshot_uri(rel: str | None) -> str | None:
 def locality(con, b) -> dict | None:
     """{"working", "checked", "kind", "place"} for this business's category in its locality, counted from our own
     audits. None below MIN_CHECKED. Never names another business."""
-    cat = b["basic_category"] or b["category"]
+    cat = category_of(dict(b))
     col, place = ("locality", b["locality"]) if b["locality"] else ("city", b["city"])
     if not cat or not place:
         return None
     checked, working = con.execute(
         f"""select count(*), coalesce(sum(a.site_class = 'real'), 0) from businesses x join audits a on a.business_id = x.id
-            where coalesce(x.basic_category, x.category) = ? and lower(x.{col}) = lower(?)""",
+            where coalesce(nullif(x.basic_category, ''), x.category) = ? and lower(x.{col}) = lower(?)""",
         (cat, place),
     ).fetchone()
     if checked < MIN_CHECKED:
