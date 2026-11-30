@@ -7,56 +7,48 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from leadscout import emailcheck
+from leadscout.audit import findings
 from leadscout.audit.classify import FREE_HOSTS
-from leadscout.audit.site import is_outdated
 from leadscout.compliance import is_suppressed
 from leadscout.db import jload, now
 from leadscout.sources.common import DIRECTORY_DOMAINS, SOCIAL_DOMAINS, domain, domain_in
 
+# A finding about the site itself decides the need alone: (points, reason).
 NEED = {
-    "none": (60, "No website at all"),
+    "no_website": (60, "No website at all"),
     "dead_google_site": (60, "Google listing links to a dead business.site page"),
+    "domain_dead": (60, "Website domain no longer works (likely expired)"),
     "social_only": (55, "Only a social media page, no website"),
-    "directory_only": (50, "Only a directory listing (Justdial etc.), no website"),
-    "broken": (50, "Website is broken, parked or not loading"),
+    "listing_only": (50, "Only a directory listing (Justdial etc.), no website"),
+    "site_broken": (50, "Website is broken, parked or not loading"),
+    "site_parked": (50, "Website is broken, parked or not loading"),
     "free_subdomain": (40, "Website is on a free subdomain"),
 }
+# A working site's findings add up, capped at 70; reasons are listed in this order. Step 5 (scoring v2) revisits the weights.
+PAGE_NEED = (
+    ("slow_mobile_score", lambda v: 30 if int(v) < 50 else 15, "PageSpeed mobile score {}/100"),
+    ("slow_mobile_load", 10, "Main content takes {}s to load on mobile"),
+    ("bad_certificate", 20, "Security certificate has a problem (some browsers and phones may warn visitors)"),
+    ("no_https", 15, "No HTTPS (browsers show 'Not secure')"),
+    ("no_mobile_viewport", 20, "Not built for mobile screens"),
+    ("old_copyright", 10, "Footer still says © {}"),
+    ("no_whatsapp", 5, "No WhatsApp chat button"),
+    ("no_click_to_call", 5, "No tap-to-call button"),
+)
 
 
-def site_need(a) -> tuple[int, list[str]]:
-    if a["site_class"] in NEED:
-        pts, why = NEED[a["site_class"]]
-        if a["site_class"] == "broken" and a["fetch_error"] == "dns":
-            pts, why = 60, "Website domain no longer works (likely expired)"
-        return pts, [why]
+def site_need(a, found: list[dict] | None = None) -> tuple[int, list[str]]:
+    """Need points and reasons from the lead's findings (built from the audit row `a` when not given)."""
+    by_code = {f["code"]: f for f in (findings.build(a, a) if found is None else found)}
+    for code, (pts, why) in NEED.items():
+        if code in by_code:
+            return pts, [why]
     pts, why = 0, []
-    if a["perf_score"] is not None and a["perf_score"] < 50:
-        pts += 30
-        why.append(f"PageSpeed mobile score {a['perf_score']}/100")
-    elif a["perf_score"] is not None and a["perf_score"] < 70:
-        pts += 15
-        why.append(f"PageSpeed mobile score {a['perf_score']}/100")
-    if a["lcp_s"] and a["lcp_s"] > 4:
-        pts += 10
-        why.append(f"Main content takes {a['lcp_s']}s to load on mobile")
-    if a["fetch_error"] == "bad_certificate":
-        pts += 20
-        why.append("Security certificate has a problem (some browsers and phones may warn visitors)")
-    elif not a["https"]:
-        pts += 15
-        why.append("No HTTPS (browsers show 'Not secure')")
-    if a["viewport"] == 0:
-        pts += 20
-        why.append("Not built for mobile screens")
-    if is_outdated(a["copyright_year"]):
-        pts += 10
-        why.append(f"Footer still says © {a['copyright_year']}")
-    if a["has_whatsapp"] == 0:
-        pts += 5
-        why.append("No WhatsApp chat button")
-    if a["has_tel"] == 0:
-        pts += 5
-        why.append("No tap-to-call button")
+    for code, points, reason in PAGE_NEED:
+        if code in by_code:
+            value = by_code[code]["value"]
+            pts += points(value) if callable(points) else points
+            why.append(reason.format(value))
     return min(pts, 70), why
 
 
@@ -163,6 +155,7 @@ def score_all(con, cfg, only: str | None = None) -> dict:
     with ThreadPoolExecutor(max_workers=32) as pool:
         list(pool.map(emailcheck.domain_accepts_mail, domains))
     google = _google_details(con, cfg, rows, only)
+    found = findings.latest(con, only)
     leads = []
     for r in rows:
         if only and r["id"] != only:
@@ -189,7 +182,7 @@ def score_all(con, cfg, only: str | None = None) -> dict:
         elif google.get(r["id"], {}).get("businessStatus") == "CLOSED_PERMANENTLY":
             excluded = "Closed for good, according to Google"
 
-        need, reasons = site_need(r)
+        need, reasons = site_need(r, found.get(r["id"], []))
         value = 0
         if any(x in cat for x in sc["high_value"]):
             value += 15

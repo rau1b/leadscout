@@ -2,6 +2,7 @@
 
 import asyncio
 import codecs
+import json
 import re
 from datetime import date
 from urllib.parse import urljoin, urlparse
@@ -50,12 +51,59 @@ def extract_emails(html: str, soup: BeautifulSoup) -> set[str]:
     return clean
 
 
-def check_html(html: str) -> dict:
+# shortcut: LocalBusiness and the schema.org subtypes local businesses here use most; add a type when a real site misses.
+LOCAL_TYPES = {
+    "localbusiness", "dentist", "physician", "medicalclinic", "medicalbusiness", "hospital", "pharmacy", "optician",
+    "restaurant", "foodestablishment", "cafeorcoffeeshop", "bakery", "barorpub", "store", "clothingstore", "electronicsstore",
+    "furniturestore", "homegoodsstore", "jewelrystore", "beautysalon", "hairsalon", "dayspa", "healthandbeautybusiness",
+    "exercisegym", "sportsactivitylocation", "autorepair", "automotivebusiness", "professionalservice", "legalservice",
+    "attorney", "accountingservice", "realestateagent", "homeandconstructionbusiness", "generalcontractor", "lodgingbusiness",
+    "hotel", "travelagency", "childcare", "educationalorganization", "school",
+}
+
+
+def _types(node) -> set[str]:
+    """Every schema.org @type in a JSON-LD block, lowercased, through @graph and nested lists."""
+    if isinstance(node, list):
+        return set().union(*map(_types, node)) if node else set()
+    if not isinstance(node, dict):
+        return set()
+    t = node.get("@type")
+    own = {x.lower() for x in (t if isinstance(t, list) else [t]) if isinstance(x, str)}
+    return own | _types(node.get("@graph", []))
+
+
+def has_local_schema(soup: BeautifulSoup) -> bool:
+    for s in soup.find_all("script", type=re.compile(r"ld\+json", re.I)):
+        try:
+            if _types(json.loads(s.string or "")) & LOCAL_TYPES:
+                return True
+        except ValueError:
+            continue  # broken JSON-LD tells Google nothing either
+    return False
+
+
+def contact_seen(soup: BeautifulSoup, business: dict | None) -> dict:
+    """Whether the business's own phone (last 10 digits) and locality or pincode appear on the page.
+    None where the business has no such detail. Only yes/no is kept: never the phone itself."""
+    business = business or {}
+    phone = re.sub(r"\D", "", business.get("phone") or "")[-10:]
+    text = soup.get_text(" ").lower()
+    digits = re.sub(r"\D", "", text + " ".join(a.get("href", "") for a in soup.select('a[href^="tel:"]')))
+    places = [p.strip().lower() for p in (business.get("locality"), business.get("postcode")) if p and p.strip()]
+    return {
+        "phone_on_page": int(phone in digits) if len(phone) == 10 else None,
+        "address_on_page": int(any(p in text for p in places)) if places else None,
+    }
+
+
+def check_html(html: str, business: dict | None = None) -> dict:
     soup = BeautifulSoup(html, "html.parser")
     low = html.lower()
     links = [a.get("href", "") for a in soup.find_all("a")]
     years = [int(y) for y in YEAR_RE.findall(html)]
     gen = soup.find("meta", attrs={"name": re.compile("^generator$", re.I)})
+    desc = soup.find("meta", attrs={"name": re.compile("^description$", re.I)})
     generator = (gen.get("content") or "").strip() if gen else ""
     if not generator:
         if "wp-content" in low:
@@ -77,6 +125,10 @@ def check_html(html: str) -> dict:
         "has_tel": int(any(h.startswith("tel:") for h in links)),
         "has_maps": int("google.com/maps" in low or "maps.google" in low or "goo.gl/maps" in low or "maps.app.goo.gl" in low),
         "has_form": int(soup.find("form") is not None or any(b in low for b in BOOKING)),
+        "has_title": int(bool(soup.title and soup.title.get_text(strip=True))),
+        "has_description": int(bool(desc and (desc.get("content") or "").strip())),
+        "has_schema": int(has_local_schema(soup)),
+        **contact_seen(soup, business),
         "emails": extract_emails(html, soup),
         # Little text AND no scripts = an empty page. Little text WITH scripts is usually a JavaScript site.
         "parked": any(p in low for p in PARKED) or (len(soup.get_text(strip=True)) < 80 and not soup.find("script")),
@@ -136,8 +188,13 @@ async def _robots(client: httpx.AsyncClient, base: str) -> RobotFileParser:
     return rp
 
 
-async def crawl(client: httpx.AsyncClient, base: str, soup: BeautifulSoup, guess_contact: bool) -> dict:
-    """Read the site's other pages (robots.txt obeyed) for emails, WhatsApp, booking, map and tel: links."""
+# Seen on any crawled page counts. Title and description are the home page's own.
+SITE_WIDE = ("has_whatsapp", "has_tel", "has_maps", "has_form", "has_schema", "phone_on_page", "address_on_page")
+
+
+async def crawl(client: httpx.AsyncClient, base: str, soup: BeautifulSoup, guess_contact: bool, business: dict | None = None) -> dict:
+    """Read the site's other pages (robots.txt obeyed) for emails, WhatsApp, booking, map, tel: links, schema and
+    the business's own phone and locality."""
     found = {"emails": set(), "has_whatsapp": 0, "has_tel": 0, "has_maps": 0, "has_form": 0}
     urls = pages_to_visit(base, soup, guess_contact)
     if not urls:
@@ -152,10 +209,11 @@ async def crawl(client: httpx.AsyncClient, base: str, soup: BeautifulSoup, guess
             continue
         if r.status_code >= 400 or "html" not in r.headers.get("content-type", "html"):
             continue
-        page = check_html(text)
+        page = check_html(text, business)
         found["emails"] |= page["emails"]
-        for k in ("has_whatsapp", "has_tel", "has_maps", "has_form"):
-            found[k] |= page[k]
+        for k in SITE_WIDE:
+            if page[k]:
+                found[k] = 1  # a miss here never overrides the home page's own answer
     return found
 
 
@@ -208,8 +266,9 @@ async def _get(client: httpx.AsyncClient, url: str) -> tuple[httpx.Response | No
         return None, "", type(e).__name__
 
 
-async def audit_site(client: httpx.AsyncClient, url: str) -> dict:
-    """Returns audit fields; site_class is 'real' or 'broken'."""
+async def audit_site(client: httpx.AsyncClient, url: str, business: dict | None = None) -> dict:
+    """Returns audit fields; site_class is 'real' or 'broken'. `business` (phone, locality, postcode) lets the
+    check say whether the site shows them."""
     if "://" not in url:
         url = "http://" + url
     result = {"site_class": "broken", "final_url": None, "status_code": None, "https": 0, "found_emails": set()}
@@ -231,7 +290,7 @@ async def audit_site(client: httpx.AsyncClient, url: str) -> dict:
     if "html" not in resp.headers.get("content-type", "html"):
         result["site_class"] = "real"
         return result
-    checks = check_html(text)
+    checks = check_html(text, business)
     emails = checks.pop("emails")
     parked = checks.pop("parked")
     result.update(checks)
@@ -239,7 +298,8 @@ async def audit_site(client: httpx.AsyncClient, url: str) -> dict:
     result["site_class"] = "broken" if parked else "real"
     if not parked:
         try:
-            more = await asyncio.wait_for(crawl(client, str(resp.url), BeautifulSoup(text, "html.parser"), not emails), CRAWL_SECONDS)
+            more = await asyncio.wait_for(crawl(client, str(resp.url), BeautifulSoup(text, "html.parser"), not emails, business),
+                                          CRAWL_SECONDS)
         except TimeoutError:
             more = {}  # the home page's findings stand
         emails |= more.pop("emails", set())

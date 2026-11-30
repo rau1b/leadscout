@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from leadscout import backups, config, db, searches
+from leadscout.audit import findings
 from leadscout.audit.classify import LABELS
 from leadscout.compliance import in_window, lead_is_suppressed, opt_out
 from leadscout.config import IST
@@ -286,12 +287,14 @@ def lead_detail(request: Request, lead_id: str, saved: str = "", msg: str = ""):
     convo = con.execute("select * from replies where business_id = ? order by received_at", (lead_id,)).fetchall()
     quick = {k: quick_replies.fill(v, dict(r), cfg) for k, v in quick_replies.all_replies(cfg).items()} if convo else {}
     deal = con.execute("select quote_inr, paid_inr, deal_note, won_at from leads where business_id = ?", (lead_id,)).fetchone()
+    found = findings.latest(con, lead_id).get(lead_id, [])
     return tpl.TemplateResponse(
         request,
         "lead.html",
         ctx(request, nav="leads", r=r, reasons=jload(r["reasons"]), socials=jload(r["socials"]), history=history, saved=saved,
             msg=msg, convo=convo, quick=quick, deal=deal, wa_today=whatsapp_today(con), wa_cap=whatsapp_cap(cfg),
-            wa_opened=any(h["channel"] == "whatsapp" for h in history)),
+            wa_opened=any(h["channel"] == "whatsapp" for h in history), found=found, finding_labels=findings.LABELS,
+            finding_units=findings.UNITS),
     )
 
 

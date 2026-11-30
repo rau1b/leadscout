@@ -9,6 +9,7 @@ import phonenumbers
 
 from leadscout.config import IST, data_dir
 from leadscout import backups
+from leadscout.audit import screenshots
 from leadscout.db import file_of, jload, now
 
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -120,6 +121,7 @@ def forget(con, value: str) -> tuple[int, list[str]]:
     from leadscout import demos  # rau1b's one agreed call (contract C8): their demo rows cascaded, now remove the pages
 
     demos.remove_orphans(con)
+    screenshots.sweep(con)  # their audit_runs and findings cascaded; the screenshot files go here
     return len(ids), _forget_in_backups(backups.folder(file_of(con)), value)
 
 
@@ -207,6 +209,7 @@ def purge_stale(con, days: int) -> int:
         (cutoff,),
     )
     con.commit()
+    screenshots.sweep(con)
     return cur.rowcount
 
 

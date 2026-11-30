@@ -92,6 +92,9 @@ def restore(db_path: Path, src: Path) -> dict:
     marked = [r[0] for r in leads if any(v and _hash(v) in opted_out for v in r[1:])]
     con.executemany("update leads set status = 'opted_out', updated_at = ? where business_id = ?", [(db.now(), bid) for bid in marked])
     con.commit()
+    from leadscout.audit import screenshots
+
+    screenshots.sweep(con)  # screenshots of businesses the restored copy doesn't have, or just deleted above
     version = con.execute("pragma user_version").fetchone()[0]
     con.close()
     m = STAMP.search(src.name)

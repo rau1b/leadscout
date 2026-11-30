@@ -1,7 +1,7 @@
 """Free, offline pitch templates. Every pitch names a real, measured problem for that business."""
 
 from leadscout import places
-from leadscout.audit.site import is_outdated
+from leadscout.audit import findings
 
 OPT_OUT = "P.S. No worries if this isn't a good fit right now. Just reply \"no\" and I won't email you again."
 
@@ -33,76 +33,74 @@ def possessive(name: str) -> str:
     return name + ("'" if name.endswith("s") else "'s")
 
 
+# What a pitch says about a working site's findings, in the order they're worth leading with. {} is the finding's value.
+ISSUES = (
+    # Not "browsers show a warning": Chrome often works around a missing intermediate certificate, which our check fails.
+    ("bad_certificate", "its security certificate has a problem, so some browsers and phones may warn visitors"),
+    ("slow_mobile_load", "it takes {} seconds to show its main content on a phone"),
+    ("slow_mobile_score", "it scores {}/100 on Google's mobile speed test"),
+    ("no_mobile_viewport", "it isn't built for mobile screens, so phone visitors have to pinch and zoom"),
+    ("no_https", "it has no HTTPS, so browsers mark it \"Not secure\""),
+    ("old_copyright", "the footer still says © {}, which makes it look unmaintained"),
+)
+
+
 def problem(f: dict) -> tuple[str, str]:
-    """(subject, problem paragraph) for this business's site class."""
+    """(subject, problem paragraph) from this business's top findings."""
     n = f["name"]
-    c = f["site_class"]
-    if c == "none":
+    by_code = {x["code"]: x for x in findings.build(f, f)}
+    if "no_website" in by_code:
         return (
             f"{n} has no website yet",
             f"When people in {place_of(f, 'your area')} search for {nice_category(f['category'])}, {n} shows up "
             "with no website to click. Most of them pick a competitor who has one.",
         )
-    if c == "dead_google_site":
+    if "dead_google_site" in by_code:
         return (
             f"The website link on {possessive(n)} listing is dead",
             f"Your listing still links to a business.site page. Google shut those sites down in {GOOGLE_SITES_CLOSED}, "
             "so anyone who taps \"Website\" lands on an error page.",
         )
-    if c == "social_only":
+    if "social_only" in by_code:
         return (
             f"{n} is only on social media",
             "Right now customers can only find you through a social media page. That works for people who "
             "already follow you, but new customers searching Google expect a proper website.",
         )
-    if c == "directory_only":
+    if "listing_only" in by_code:
         return (
             f"{possessive(n)} customers land on a directory, not your site",
             "Your listing sends people to a directory page, where your competitors are listed right next to you.",
         )
-    if c == "broken" and f.get("fetch_error") == "dns":
+    if "domain_dead" in by_code:
         return (
             f"{possessive(n)} website address has stopped working",
             f"The website on your listing ({f['website']}) no longer opens. The domain looks like it has "
             "expired, so every customer who taps it gets an error page.",
         )
-    if c == "broken":
+    if "site_broken" in by_code or "site_parked" in by_code:
         return (
             f"{possessive(n)} website isn't loading",
             f"I tried to open {f['website']} and it didn't load properly. Every customer who tries it "
             "right now hits the same wall.",
         )
-    if c == "free_subdomain":
+    if "free_subdomain" in by_code:
         return (
             f"A proper website for {n}",
             f"Your website runs on a free subdomain ({f['website']}). It works, but it looks less "
             "trustworthy to new customers and is harder to find on Google.",
         )
-    # A real site: lead with the worst measured problem.
-    issues = []
-    if f.get("lcp_s") and f["lcp_s"] > 4:
-        issues.append(f"it takes {f['lcp_s']} seconds to show its main content on a phone")
-    elif f.get("perf_score") is not None and f["perf_score"] < 50:
-        issues.append(f"it scores {f['perf_score']}/100 on Google's mobile speed test")
-    if f.get("viewport") == 0:
-        issues.append("it isn't built for mobile screens, so phone visitors have to pinch and zoom")
-    if f.get("fetch_error") == "bad_certificate":
-        # Not "browsers show a warning": Chrome often works around a missing intermediate certificate, which our check fails.
-        issues.insert(0, "its security certificate has a problem, so some browsers and phones may warn visitors")
-    elif not f.get("https"):
-        issues.append("it has no HTTPS, so browsers mark it \"Not secure\"")
-    if is_outdated(f.get("copyright_year")):
-        issues.append(f"the footer still says © {f['copyright_year']}, which makes it look unmaintained")
-    if not issues and f.get("has_whatsapp") == 0:
+    # A real site: lead with the worst measured problems. One speed fact is enough, and a score only below 50.
+    if "slow_mobile_load" in by_code or int((by_code.get("slow_mobile_score") or {}).get("value") or 100) >= 50:
+        by_code.pop("slow_mobile_score", None)
+    issues = [text.format(by_code[code]["value"]) for code, text in ISSUES if code in by_code]
+    if not issues and "no_whatsapp" in by_code:
         issues.append("there's no WhatsApp button, which is how most customers here prefer to reach a business")
     if not issues:
         # Blocked, or no PageSpeed score: we measured nothing, and pitches cite only measured facts.
         raise ValueError("Nothing was measured on this website, so there's no honest problem to pitch.")
-    subject = (
-        f"{possessive(n)} website takes {f['lcp_s']}s to load on mobile"
-        if f.get("lcp_s") and f["lcp_s"] > 4
-        else f"A few quick wins for {possessive(n)} website"
-    )
+    load = by_code.get("slow_mobile_load")
+    subject = f"{possessive(n)} website takes {load['value']}s to load on mobile" if load else f"A few quick wins for {possessive(n)} website"
     # Only what we measured for this site: no borrowed industry statistics.
     ran_psi = f.get("perf_score") is not None or f.get("lcp_s")
     intro = "I ran Google's free speed and mobile test on your website, and " if ran_psi else "I had a look at your website, and "
