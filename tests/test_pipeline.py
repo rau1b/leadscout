@@ -177,3 +177,29 @@ def test_alpine_is_vendored():
 
     js = Path(web_app.__file__).parent / "static" / "alpine-3.17.5.min.js"
     assert js.stat().st_size > 40_000  # the real file, served locally: no CDN request from the dashboard
+
+
+@pytest.mark.parametrize("old", ["replied", "meeting", "proposal", "won", "lost"])
+@pytest.mark.parametrize("to", ["won", "lost", "replied", "new"])
+def test_deal_form_never_changes_a_pipeline_stage(con, client, old, to):
+    """The old Deals form keeps only the amounts for pipeline leads; stage changes go through the board (C6, C7)."""
+    lead(con, "d", old)
+    client.post("/leads/d/deal", data={"status": to, "quote_inr": "15,000"}, follow_redirects=False)
+    r = con.execute("select status, won_at, quote_inr from leads where business_id = 'd'").fetchone()
+    assert (r["status"], r["won_at"], r["quote_inr"]) == (old, None, 15000)
+    assert events(con, "d") == []
+
+
+def test_deal_form_still_records_a_reply_for_a_contacted_lead(con, client):
+    lead(con, "c", "contacted")
+    client.post("/leads/c/deal", data={"status": "won"}, follow_redirects=False)
+    assert status(con, "c")["status"] == "contacted"  # won only from replied, meeting or proposal (C6)
+    client.post("/leads/c/deal", data={"status": "replied"}, follow_redirects=False)
+    assert status(con, "c")["status"] == "replied"
+
+
+def test_lead_page_sends_stage_changes_to_the_board(con, client):
+    lead(con, "m", "meeting", name="Meeting Co")
+    page = client.get("/leads/m").text
+    assert 'action="/leads/m/deal"' in page and 'href="/pipeline#card-m"' in page
+    assert 'value="won"' not in page and 'value="lost"' not in page
