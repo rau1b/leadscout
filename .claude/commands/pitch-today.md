@@ -8,6 +8,8 @@ If the file is missing or has no leads, tell me to run `leadscout pitch --prepar
 
 For each lead in `leads`, write a pitch using ONLY the facts in that lead's record (site_class, fetch_error, perf_score, lcp_s, https, viewport, copyright_year, has_whatsapp, reasons, category, locality). Use `sender`, `offer`, `pitch_line` and `opt_out_line` from the top of the file. `template_draft` shows a safe baseline; improve on it, don't copy it.
 
+`reasons` are the measured problems with the lead's website, nothing else. A pitch never mentions demo views, Google details (reviews, ratings, opening hours), replies, or how the lead was scored.
+
 Rules (from docs/INDIA_RULES.md):
 - Cite only the measured facts given. Never invent numbers, reviews, competitors or claims.
 - No fake urgency, no scare claims ("Google will remove you"), never pretend to be a customer or Google.

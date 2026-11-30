@@ -358,3 +358,13 @@ input[type=email], input[type=tel], input[type=url], input[type=number], input[t
 .findings .sev-3 .sev { color: var(--danger); }
 .findings .sev-2 .sev { color: var(--wine); }
 .findings .ev { grid-column: 2; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+
+/* Score panel on the lead page: four thin wine rules on linen, figures right-aligned */
+.scores h2 { display: flex; justify-content: space-between; align-items: baseline; }
+.scores .total { color: var(--wine); font-size: 22px; }
+.scores .sub + .sub { margin-top: var(--s3); }
+.scores .sub-head { display: flex; justify-content: space-between; font-size: 15px; color: var(--muted); }
+.scores .num { color: var(--wine); font-weight: 600; }
+.scores .meter { height: 6px; background: var(--linen); border-radius: 3px; overflow: hidden; margin: 2px 0 4px; }
+.scores .meter span { display: block; height: 100%; background: var(--wine); }
+.scores .why { font-size: 15px; }

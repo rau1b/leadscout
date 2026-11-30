@@ -10,8 +10,9 @@ from leadscout.pitch import templates
 FACTS_SQL = """
 select b.id, b.name, b.category, b.locality, b.area, b.city, b.website, b.phone, b.phone_type,
        a.site_class, a.perf_score, a.lcp_s, a.https, a.viewport, a.copyright_year,
-       a.has_whatsapp, a.has_tel, a.fetch_error, l.score, l.reasons, l.email
+       a.has_whatsapp, a.has_tel, a.fetch_error, l.score, l.reasons, l.email, s.reasons_json
 from leads l join businesses b on b.id = l.business_id join audits a on a.business_id = b.id
+left join scores s on s.business_id = b.id
 where l.status = 'new' and l.score >= ?
 order by (l.email is null), l.score desc
 limit ?
@@ -26,7 +27,9 @@ def pending_facts(con, min_score: int, limit: int) -> list[dict]:
         f = dict(r)
         if not templates.has_measured_problem(f):
             continue
-        f["reasons"] = jload(f["reasons"])
+        # Only the measured problems: Fit, Reach and Intent (demo opened, Google, replies...) never reach a pitch.
+        by_part = json.loads(f.pop("reasons_json") or "{}")
+        f["reasons"] = by_part["need"] if "need" in by_part else jload(f["reasons"])
         out.append(f)
         if len(out) >= limit:
             break
