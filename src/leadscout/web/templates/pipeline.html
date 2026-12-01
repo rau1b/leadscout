@@ -10,12 +10,29 @@
 
 {% if error %}<p class="note bad" role="alert">{{ error }}</p>{% endif %}
 
+<section class="due" id="due" aria-labelledby="h-due">
+  <h2 id="h-due">Due today <small>{{ due|length }}</small></h2>
+  {% if due %}
+  <ul class="tasks">
+    {% for t in due %}
+    <li class="{% if t.overdue %}overdue{% else %}today{% endif %}">
+      <span><time datetime="{{ t.due_at }}">{% if t.overdue %}Overdue, {{ t.due_at|when }}{% elif t.due_at|length > 10 %}{{ t.due_at[11:16] }}{% else %}Today{% endif %}</time>
+        <a class="pname" href="/leads/{{ t.business_id }}#tasks">{{ t.name }}</a>: {{ t.text }}
+        {% if t.do_not_contact %}<span class="st st-opted_out">Don't contact</span>{% endif %}</span>
+      <form method="post" action="/tasks/{{ t.id }}/done"><input type="hidden" name="back" value="board"><button class="btn quiet small">Done</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="hint">Nothing due today. Add tasks from a lead's page.</p>{% endif %}
+</section>
+
 {% macro card(c) %}
 <li class="pcard{% if c.locked %} locked{% endif %}" id="card-{{ c.id }}" data-id="{{ c.id }}"
     {% if c.movable %}draggable="true" @dragstart="drag = $el.dataset.id" @dragend="drag = null; over = null" :class="drag === $el.dataset.id && 'lifted'"{% endif %}>
   <a class="pname" href="/leads/{{ c.id }}">{{ c.name }}</a>
   {% if c.area %}<span class="hint">{{ c.area }}</span>{% endif %}
   <span class="pdemo">{{ c.demo }}</span>
+  {% if c.next_task %}<span class="ptask">Next: {{ c.next_task.due_at|when }}, {{ c.next_task.text }}</span>{% endif %}
   {% if c.locked %}
   <span class="st st-{{ c.status if c.status in ('opted_out', 'bounced') else 'opted_out' }}">{{ status_labels[c.status] if c.status in ('opted_out', 'bounced') else 'Suppressed' }}</span>
   <span class="hint">Read-only: they said no or the address bounced.</span>

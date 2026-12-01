@@ -18,7 +18,7 @@
     <a href="/pitches" {% if nav == 'pitches' %}aria-current="page"{% endif %}>Pitches <small>{{ counts.get('drafted', 0) }}</small></a>
     <a href="/leads" {% if nav == 'leads' %}aria-current="page"{% endif %}>Leads <small>{{ counts.get('new', 0) + counts.get('drafted', 0) + counts.get('approved', 0) + counts.get('contacted', 0) + counts.get('replied', 0) }}</small></a>
     <a href="/replies" {% if nav == 'replies' %}aria-current="page"{% endif %}>Replies <small>{{ counts.get('replied', 0) }}</small></a>
-    <a href="/pipeline" {% if nav == 'pipeline' %}aria-current="page"{% endif %}>Pipeline <small>{{ counts.get('replied', 0) + counts.get('meeting', 0) + counts.get('proposal', 0) }}</small></a>
+    <a href="/pipeline" {% if nav == 'pipeline' %}aria-current="page"{% endif %}>Pipeline <small>{{ counts.get('replied', 0) + counts.get('meeting', 0) + counts.get('proposal', 0) }}</small>{% set due_n = tasks_due_today() %}{% if due_n %} <small class="due-n" title="Tasks due today or overdue">{{ due_n }} due</small>{% endif %}</a>
     <a href="/deals" {% if nav == 'deals' %}aria-current="page"{% endif %}>Deals <small>{{ counts.get('won', 0) }}</small></a>
     <a href="/demos" {% if nav == 'demos' %}aria-current="page"{% endif %}>Demos</a>
     <a href="/visits" {% if nav == 'visits' %}aria-current="page"{% endif %}>Visits</a>
