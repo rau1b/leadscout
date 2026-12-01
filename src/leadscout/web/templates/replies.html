@@ -9,6 +9,7 @@
   </div>
 </div>
 {% if msg %}<p class="note" role="status">{{ msg }}</p>{% endif %}
+<p class="hint">Each reply is sorted by the rules or by Claude (<code>leadscout replies export</code>, then /sort-replies). Your choice always wins. Choosing Opt-out opts the business out for good: it can't be undone from this page. Claude never opts anyone out; its opt-out suggestions wait for your Confirm.</p>
 
 {% for r in rows %}
 <article class="pitch reply-row">
@@ -23,9 +24,29 @@
   </div>
   <div class="act">
     <span class="st st-{{ r.status }}">{{ status_labels[r.status] }}</span>
-    {% if r.answered_at and r.answered_at > r.last_at %}<span class="hint">You answered</span>
+    {% if r.last_kind == 'auto_reply' %}<span class="hint">Auto-reply: nothing to answer</span>
+    {% elif r.answered_at and r.answered_at > r.last_at %}<span class="hint">You answered</span>
     {% else %}<span class="hint waiting">Needs your answer</span>{% endif %}
     <a class="btn small" href="/leads/{{ r.id }}#reply">Answer</a>
+    <p class="hint label-line">{% if r.label %}<strong>{{ label_names[r.label] }}</strong>, by {{ by_names[r.label_by] }}{% else %}Not sorted yet{% endif %}</p>
+    {% if r.status == 'opted_out' or r.last_kind == 'opted_out' %}
+    <p class="hint">Opted out for good. An opt-out can't be undone from this page.</p>
+    {% else %}
+    {% if r.label and r.label_by != 'person' %}
+    <form method="post" action="/replies/label"{% if r.label == 'opt_out' %} data-confirm="Opt {{ r.name }} out for good? This can't be undone."{% endif %}>
+      <input type="hidden" name="gmail_id" value="{{ r.gmail_id }}"><input type="hidden" name="label" value="{{ r.label }}">
+      <button class="btn small">{% if r.label == 'opt_out' %}Confirm opt-out{% else %}Confirm{% endif %}</button>
+    </form>
+    {% endif %}
+    <form method="post" action="/replies/label">
+      <input type="hidden" name="gmail_id" value="{{ r.gmail_id }}">
+      <label class="sr-only" for="label-{{ loop.index }}">Label for {{ r.name }}</label>
+      <select name="label" id="label-{{ loop.index }}">
+        {% for l in labels %}<option value="{{ l }}" {% if l == r.label %}selected{% endif %}>{{ label_names[l] }}</option>{% endfor %}
+      </select>
+      <button class="btn small">Change</button>
+    </form>
+    {% endif %}
   </div>
 </article>
 {% else %}

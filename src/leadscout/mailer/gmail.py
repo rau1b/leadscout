@@ -57,6 +57,19 @@ def delivery_notice(sender: str, subject: str) -> str | None:
     return "delay" if DELAY.search(subject) else "bounced"
 
 
+AUTO_SUBJECT = re.compile(r"automatic reply|auto[- ]?reply|out of (the )?office|^\s*auto:", re.I)
+
+
+def is_auto_reply(headers: dict, subject: str) -> bool:
+    """An out-of-office or other machine answer, from its headers (RFC 3834 and common ones) or its subject.
+    The body never decides: "I'm out of office but yes, send the price" is a person."""
+    if headers.get("auto-submitted", "no").strip().lower() != "no":
+        return True
+    if "x-autoreply" in headers or "x-autorespond" in headers:
+        return True
+    return headers.get("precedence", "").strip().lower() in ("auto_reply", "bulk", "junk") or bool(AUTO_SUBJECT.search(subject))
+
+
 def is_opt_out(text: str) -> bool:
     """True for a clear "no": a request to stop anywhere, or a reply that is only a "no" (see STOP_REQUEST, NO_PHRASE)."""
     text = (text or "")[:300].replace("’", "'")  # phones type a curly apostrophe in "don't"
@@ -106,14 +119,16 @@ class Gmail:
         return self.s.get(f"{API}/profile").json()["emailAddress"]
 
     def send(self, to: str, subject: str, body: str, sender: str, thread_id: str | None = None, in_reply_to: str | None = None,
-             unsubscribe: str | None = None) -> dict:
+             unsubscribe: str | None = None, unsubscribe_url: str | None = None) -> dict:
         msg = EmailMessage()
         msg["To"] = to
         msg["From"] = sender
         msg["Subject"] = subject
         if unsubscribe:
             # Gmail and others show an "Unsubscribe" button; it emails us, and unsubscribe_requests() picks that up.
-            msg["List-Unsubscribe"] = f"<mailto:{unsubscribe}?subject=unsubscribe>"
+            msg["List-Unsubscribe"] = f"<mailto:{unsubscribe}?subject=unsubscribe>" + (f", <{unsubscribe_url}>" if unsubscribe_url else "")
+            if unsubscribe_url:  # RFC 8058: the button posts to the preview host, and `demos sync` brings it back (C4)
+                msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
         if in_reply_to:
             msg["In-Reply-To"] = in_reply_to
             msg["References"] = in_reply_to
@@ -175,15 +190,20 @@ class Gmail:
             notice = delivery_notice(sender, headers.get("subject", ""))
             if notice == "delay":
                 continue  # the server is still retrying; not a bounce and not a reply
-            bounced = notice == "bounced"
             body = strip_quoted(plain_text(payload) or m.get("snippet", ""))
+            if notice == "bounced":
+                kind = "bounced"
+            elif is_auto_reply(headers, headers.get("subject", "")):
+                kind = "auto_reply"  # never an opt-out or a bounce; the lead stays contacted
+            else:
+                kind = "opted_out" if is_opt_out(body) else "replied"
             out.append({
                 "id": m["id"],
                 "from": headers.get("from", sender),
                 "subject": headers.get("subject", ""),
                 "body": body,
                 "received_ms": int(m.get("internalDate", 0)),
-                "kind": "bounced" if bounced else ("opted_out" if is_opt_out(body) else "replied"),
+                "kind": kind,
             })
         return out
 
