@@ -1,6 +1,7 @@
 """WhatsApp queue (Phase 3 Step 6), by hand only. Offline: nothing is ever sent, nothing touches the network."""
 
 import json
+from datetime import datetime, timedelta
 from urllib.parse import quote
 
 import pytest
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from leadscout import audit, config, db
 from leadscout.compliance import is_opted_out, opt_out
+from leadscout.config import IST
 from leadscout.pitch.jobs import unmeasured_numbers
 from leadscout.web import whatsapp
 from leadscout.web.app import app, whatsapp_today
@@ -53,8 +55,9 @@ def _replied(con, bid, kind="replied"):
     con.commit()
 
 
-def _visit(con, bid, outcome):
-    con.execute("insert into visits (business_id, planned_for, outcome) values (?, '2026-12-05', ?)", (bid, outcome))
+def _visit(con, bid, outcome, visited_at=None):
+    con.execute("insert into visits (business_id, planned_for, outcome, visited_at) values (?, '2026-12-05', ?, ?)",
+                (bid, outcome, visited_at))
     con.commit()
 
 
@@ -168,15 +171,31 @@ def test_every_prefilled_message_cites_only_measured_facts(con):
     _lead(con, "yes")
     _replied(con, "yes")
     _lead(con, "met", site_class="real", final_url="https://met.in/", https=1, viewport=1, perf_score=31)
-    _visit(con, "met", "visited")
+    _visit(con, "met", "visited", visited_at=db.now())
     _lead(con, "met_nosite")
-    _visit(con, "met_nosite", "visited")
+    _visit(con, "met_nosite", "visited", visited_at="2026-11-20T11:00:00+05:30")
     _lead(con, "cold", status="drafted", pitch="Hi, your site scores 31/100 on Google's mobile test.", site_class="real",
           final_url="https://cold.in/", https=1, viewport=1, perf_score=31)
     cfg = config.load()
     texts = {r["id"]: whatsapp.message(con, cfg, r, s) for s, rows in whatsapp.queue(con).items() for r in rows}
-    assert texts["met"] == ("Hi Biz met, this is Asha Rao from Kite Studio. Good to meet you today. As promised, here's what "
-                            "I found about your website: Google's speed score on a phone: 31/100.")
+    assert texts["met"] == ("Hi Biz met, this is Asha Rao from Kite Studio. Good to meet you today. As promised, here's the "
+                            "main point from your report: Google's speed score on a phone: 31/100.")
+    # visited on an earlier day, and no website: still reads well
+    assert texts["met_nosite"].startswith("Hi Biz met_nosite, this is Asha Rao from Kite Studio. Thanks for your time when I "
+                                          "visited. As promised, here's the main point from your report: No website yet")
     assert texts["cold"] == "Hi, your site scores 31/100 on Google's mobile test."  # unchanged
     for bid, text in texts.items():
         assert unmeasured_numbers(con, cfg, bid, {"whatsapp": text}) == [], (bid, text)
+
+
+# ---- WhatsApp rows don't hide a stuck email send ---------------------------------------------------------
+
+def test_whatsapp_first_row_does_not_hide_a_stuck_email_send(con):
+    from leadscout.mailer import sender
+
+    _lead(con, "b1")
+    _chatted(con, "b1")  # a WhatsApp 'first' row
+    stale = (datetime.now(IST) - timedelta(minutes=30)).isoformat(timespec="seconds")
+    con.execute("insert into meta (key, value) values ('sending:b1:first:0', ?), ('sending:b1:followup:0', ?)", (stale, stale))
+    con.commit()
+    assert sorted(c["kind"] for c in sender.stuck_claims(con)) == ["first", "followup"]

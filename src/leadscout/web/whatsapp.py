@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from leadscout import compliance, config, db
 from leadscout.audit import findings
+from leadscout.mailer.sender import today_ist
 from leadscout.web import report  # module, not names: report.py imports app.py, which imports this file
 from leadscout.web.app import app, ctx, tpl, whatsapp_cap, whatsapp_today
 
@@ -19,6 +20,7 @@ select b.id, b.name, b.phone, l.status, l.score, p.whatsapp as pitch_whatsapp,
        exists(select 1 from replies x where x.business_id = b.id and x.kind = 'replied')
          or exists(select 1 from visits v where v.business_id = b.id and v.outcome = 'interested') as said_yes,
        exists(select 1 from visits v where v.business_id = b.id and v.outcome = 'visited') as met,
+       (select max(v.visited_at) from visits v where v.business_id = b.id and v.outcome = 'visited') as visited_at,
        exists(select 1 from visits v where v.business_id = b.id and v.outcome in ('not_interested', 'do_not_contact')) as said_no,
        exists(select 1 from outreach o where o.business_id = b.id and o.channel = 'whatsapp') as chatted
 from leads l join businesses b on b.id = l.business_id left join pitches p on p.business_id = b.id
@@ -65,9 +67,10 @@ def message(con, cfg, r, section: str) -> str:
         return hi + " Following up on our chat. Can I send you the details here?"
     if section == "met":
         top = report.items(findings.latest(con, r["id"]).get(r["id"], []))[:1]
-        found = f" As promised, here's what I found about your website: {top[0]['label']}" + (
+        found = f" As promised, here's the main point from your report: {top[0]['label']}" + (
             f": {top[0]['value']}." if top[0]["value"] else ".") if top else ""
-        return hi + " Good to meet you today." + found
+        met_today = (r["visited_at"] or "")[:10] == today_ist().isoformat()  # visited_at is IST, from db.now()
+        return hi + (" Good to meet you today." if met_today else " Thanks for your time when I visited.") + found
     return r["pitch_whatsapp"]  # cold: the drafted pitch's WhatsApp text, unchanged
 
 
