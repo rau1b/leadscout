@@ -2,11 +2,18 @@
 
 import csv
 import shutil
+import sys
 from pathlib import Path
 
 import typer
 
 from leadscout import config, db
+
+if sys.platform == "win32":
+    # Git Bash pipes our output and Python would write cp1252, so "©" and names like "Café" arrived garbled.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 app = typer.Typer(help="Find, audit and pitch Indian local businesses with weak or missing websites.", no_args_is_help=True)
 
