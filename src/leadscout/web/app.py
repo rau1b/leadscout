@@ -363,14 +363,34 @@ def approve_all(area: str = Form("")):
 
 @app.post("/leads/{lead_id}/status")
 def set_status(lead_id: str, status: str = Form(...)):
+    """Won and lost go through the pipeline board's move, which checks contract C6 and logs stage_changed. Replied only
+    from contacted; new never pulls a lead out of the pipeline (replied, meeting, proposal, won, lost)."""
     if status not in ("won", "lost", "replied", "new"):
         raise HTTPException(400, "Unknown status")
     con = db.connect()
     if lead_is_suppressed(con, lead_id):
         msg = "This business opted out. Their status stays Opted out."
         return RedirectResponse(f"/leads/{lead_id}?msg={quote(msg)}", status_code=303)
-    con.execute("update leads set status = ?, updated_at = ? where business_id = ?", (status, now(), lead_id))
+    if status in ("won", "lost"):
+        from leadscout.crm import pipeline
+
+        try:
+            pipeline.move(con, lead_id, status, actor="dashboard")
+        except pipeline.MoveRefused as e:
+            return RedirectResponse(f"/leads/{lead_id}?msg={quote(str(e))}", status_code=303)
+        return RedirectResponse(f"/leads/{lead_id}", status_code=303)
+    if status == "replied":
+        cur = con.execute("update leads set status = 'replied', updated_at = ? where business_id = ? and status = 'contacted'", (now(), lead_id))
+    else:
+        cur = con.execute(
+            """update leads set status = 'new', updated_at = ? where business_id = ?
+               and status not in ('replied', 'meeting', 'proposal', 'won', 'lost', 'opted_out', 'bounced')""",
+            (now(), lead_id),
+        )
     con.commit()
+    if cur.rowcount != 1:
+        msg = "That status change isn't allowed from here. Leads that replied move on the Pipeline board."
+        return RedirectResponse(f"/leads/{lead_id}?msg={quote(msg)}", status_code=303)
     return RedirectResponse(f"/leads/{lead_id}", status_code=303)
 
 

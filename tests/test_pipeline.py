@@ -203,3 +203,30 @@ def test_lead_page_sends_stage_changes_to_the_board(con, client):
     page = client.get("/leads/m").text
     assert 'action="/leads/m/deal"' in page and 'href="/pipeline#card-m"' in page
     assert 'value="won"' not in page and 'value="lost"' not in page
+
+
+# ---- The old /leads/{id}/status route can't go around the board (C6, C7) ---------------------------------------------
+
+@pytest.mark.parametrize("old,to,expect,event", [
+    ("replied", "won", "won", {"from": "replied", "to": "won"}),
+    ("proposal", "lost", "lost", {"from": "proposal", "to": "lost"}),
+    ("contacted", "won", "contacted", None),  # won only from replied, meeting or proposal
+    ("won", "lost", "won", None),  # won and lost are final
+    ("meeting", "replied", "meeting", None),  # no way back out of meeting
+    ("meeting", "new", "meeting", None),
+    ("lost", "new", "lost", None),
+    ("replied", "new", "replied", None),
+    ("bounced", "new", "bounced", None),
+    ("contacted", "replied", "replied", None),
+    ("drafted", "new", "new", None),
+])
+def test_status_route_follows_the_board_rules(con, client, old, to, expect, event):
+    lead(con, "x", old)
+    r = client.post("/leads/x/status", data={"status": to}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/leads/x")
+    row = status(con, "x")
+    assert row["status"] == expect
+    assert (row["won_at"] is not None) == (expect == "won" and old != "won")
+    assert events(con, "x") == ([("stage_changed", "dashboard", event)] if event else [])
+    if expect == old and old != to:
+        assert "msg=" in r.headers["location"]  # refused moves say why
