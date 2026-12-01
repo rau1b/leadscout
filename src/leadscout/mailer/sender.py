@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 
 from leadscout.compliance import in_window, is_opted_out, is_suppressed, opt_out, suppress
 from leadscout.config import IST
-from leadscout.db import get_meta, now, set_meta
+from leadscout.db import get_meta, log_event, now, set_meta
 from leadscout.mailer import reply_labels
 from leadscout.outreach import unsubscribe
 from leadscout.pitch import templates
@@ -221,6 +221,8 @@ def check_replies(con, cfg, gmail) -> dict:
                 suppress(con, r["email"], m["kind"])
             if m["kind"] == "opted_out" and r["phone"]:
                 suppress(con, r["phone"], "opted_out")  # a "no" covers WhatsApp too; a bounce is only about the address
+            if m["kind"] == "opted_out":
+                log_event(con, "opted_out", r["business_id"], reason="reply")  # C7: no address
     # The List-Unsubscribe button sends a fresh email, not a reply in the thread.
     # Only mail since the last good check, so each pass doesn't re-read 30 days of it. If Gmail can't be asked,
     # the marker stays put and the next check covers the gap.
@@ -231,6 +233,7 @@ def check_replies(con, cfg, gmail) -> dict:
     for addr in found or ():
         if not is_opted_out(con, addr):  # a bounced address that unsubscribes becomes an opt-out
             opt_out(con, addr, "unsubscribe button")
+            log_event(con, "opted_out", None, reason="unsubscribe button")  # C7: the reason only, never the address
             counts["opted_out"] += 1
     if found is not None:
         set_meta(con, "unsubscribe_checked_at", asked_at)

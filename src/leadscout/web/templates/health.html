@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Health · LeadScout{% endblock %}
+{% macro mark(ok) %}<span class="hl {{ 'hl-green' if ok else 'hl-red' }}">{{ '✓' if ok else '✗' }}<span class="sr-only">{{ ' done' if ok else ' not yet' }}</span></span>{% endmacro %}
+{% block main %}
+<div class="head">
+  <h1>Health</h1>
+  <span class="meta">Is the outreach inbox safe to keep using? Nothing here sends anything.</span>
+</div>
+{% if msg %}<p class="note" role="status">{{ msg }}</p>{% endif %}
+{% if alerts %}<p class="note hl-red" role="alert"><strong>Needs you now:</strong> {{ alerts|join('; ') }}.</p>{% endif %}
+
+<section class="health">
+  <h2>Gmail login</h2>
+  <p>Sending as <strong>{{ cfg.sender.email }}</strong>.</p>
+  {% if not login.exists %}
+  <p class="hl hl-red"><strong>Not logged in.</strong> Run <code>leadscout gmail-login</code>.</p>
+  {% elif login.days is none %}
+  <p class="hl hl-amber"><strong>Login date unknown.</strong> Run <code>leadscout gmail-login</code> once to start the 7-day countdown.</p>
+  {% else %}
+  <p class="hl hl-{{ login.colour }}"><strong>{% if login.left == 0 %}Log in again today{% else %}Log in again within {{ login.left }} day{{ '' if login.left == 1 else 's' }}{% endif %}</strong>
+    (last login {{ login.days }} day{{ '' if login.days == 1 else 's' }} ago).</p>
+  <p class="hint">Google expires the login after 7 days while the OAuth app is in Testing mode. Run <code>leadscout gmail-login</code> to renew it, or set the app to In production.</p>
+  {% endif %}
+</section>
+
+<section class="health">
+  <h2>Sending today</h2>
+  <p>Warm-up week {{ send.week }}{% if send.week > send.weeks %} (full cap){% endif %}{% if send.first %}, first send {{ send.first }}{% else %}, nothing sent yet{% endif %}.</p>
+  <p><strong>{{ send.sent }} of {{ send.cap }}</strong> sent today.</p>
+  <p>Sending window ({{ send.window }}): {% if send.window_open %}<span class="hl hl-green">open now</span>{% else %}<span class="hl hl-amber">closed now</span>{% endif %}.</p>
+</section>
+
+<section class="health">
+  <h2>Bounces</h2>
+  {% if not bounces.enough %}
+  <p>{{ bounces.n }} first email{{ '' if bounces.n == 1 else 's' }} sent: not enough sent yet to judge.</p>
+  {% else %}
+  <p class="hl hl-{{ 'red' if bounces.paused else 'green' }}"><strong>{{ '%.0f'|format(bounces.rate * 100) }}%</strong> of the last {{ bounces.n }} first emails bounced (limit {{ '%g'|format(bounces.limit * 100) }}%).
+    {% if bounces.paused %}Sending is paused. Check your lead emails before sending more.{% else %}Sending isn't paused.{% endif %}</p>
+  {% endif %}
+</section>
+
+<section class="health">
+  <h2>Stuck sends</h2>
+  {% if stuck %}
+  <p class="hl hl-red"><strong>{{ stuck }}</strong> email{{ '' if stuck == 1 else 's' }} may or may not have gone out. Open <a href="/">Today</a> and press "Check Gmail's Sent folder" to settle {{ 'it' if stuck == 1 else 'them' }}.</p>
+  {% else %}<p>None.</p>{% endif %}
+</section>
+
+<section class="health">
+  <h2>Opt-outs this week</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Source</th><th class="n">Count</th></tr></thead>
+    <tbody>{% for source, n in optouts.items() %}{% if n or source != 'Other' %}<tr><td>{{ source }}</td><td class="n">{{ n }}</td></tr>{% endif %}{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section class="health">
+  <h2>Replies</h2>
+  <p>{{ replies.week }} this week, {{ replies.week_unlabelled }} of them still unlabelled. <a href="/replies">Sort them on Replies</a>.</p>
+</section>
+
+<section class="health">
+  <h2>Domain checks</h2>
+  {% if dom.gmail %}
+  <p>SPF, DKIM and DMARC are handled by Gmail for {{ dom.domain }}.</p>
+  {% else %}
+  <p>Domain <strong>{{ dom.domain or 'not set' }}</strong>:
+    {% if dom.last %}SPF {{ 'found' if dom.last.spf else 'missing' }}, DMARC {{ 'found' if dom.last.dmarc else 'missing' }}; checked {{ 'today' if dom.age_days == 0 else dom.age_days ~ ' days ago' }}.
+    {% else %}not checked yet.{% endif %}</p>
+  {% if dom.last %}{% if dom.last.spf %}<p class="hint"><code>{{ dom.last.spf }}</code></p>{% endif %}{% if dom.last.dmarc %}<p class="hint"><code>{{ dom.last.dmarc }}</code></p>{% endif %}{% endif %}
+  {% if dom.domain %}<form method="post" action="/health/dns"><button class="btn small">Check now</button></form>{% endif %}
+  <p class="hint">Once a week, check Google Postmaster Tools for {{ dom.domain or 'your domain' }}: spam complaints must stay under 0.1%.</p>
+  {% endif %}
+</section>
+
+<section class="health">
+  <h2>Usage</h2>
+  <ul>
+    <li>Google Places this month: {{ use.places }} of {{ use.places_cap }} requests</li>
+    <li>PageSpeed this month: {{ use.pagespeed }} requests</li>
+    <li>WhatsApp chats today: {{ use.whatsapp }} of {{ use.whatsapp_cap }}</li>
+  </ul>
+</section>
+
+<section class="health">
+  <h2>Phase 3 gate</h2>
+  <ul class="gate">{% for g in gate %}<li>{{ mark(g.ok) }} {{ g.what }}</li>{% endfor %}</ul>
+</section>
+{% endblock %}

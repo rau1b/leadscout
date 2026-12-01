@@ -24,6 +24,7 @@
     <a href="/whatsapp" {% if nav == 'whatsapp' %}aria-current="page"{% endif %}>WhatsApp</a>
     <a href="/sent" {% if nav == 'sent' %}aria-current="page"{% endif %}>Sent <small>{{ sent_total }}</small></a>
     <a href="/leads?status=opted_out" {% if nav == 'optouts' %}aria-current="page"{% endif %}>Opt-outs <small>{{ counts.get('opted_out', 0) }}</small></a>
+    <a href="/health" {% if nav == 'health' %}aria-current="page"{% endif %}>Health{% if health_alert() %} <span class="nav-dot" aria-hidden="true"></span><span class="sr-only">(needs attention)</span>{% endif %}</a>
     <a href="/settings" {% if nav == 'settings' %}aria-current="page"{% endif %}>Settings</a>
   </nav>
   <div class="foot">Sending as {{ cfg.sender.email }}</div>

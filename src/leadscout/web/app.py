@@ -483,3 +483,4 @@ from leadscout.web import site_verdict  # noqa: E402,F401
 from leadscout.web import visits  # noqa: E402,F401
 from leadscout.web import whatsapp as whatsapp_area  # noqa: E402,F401
 from leadscout.web import replies as replies_area  # noqa: E402,F401
+from leadscout.web import health  # noqa: E402,F401

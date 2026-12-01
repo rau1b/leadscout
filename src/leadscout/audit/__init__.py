@@ -65,7 +65,7 @@ async def _audit_all(con, rows, api_key: str, run_psi: bool, progress, keep: dic
                             result.setdefault(k, v)
                     elif run_psi and result["site_class"] == "real":
                         async with psi_sem:
-                            result.update(await pagespeed.run(client, result["final_url"], api_key))
+                            result.update(await pagespeed.run(client, result["final_url"], api_key, con=con))
                 save(con, r["id"], result, started)
             except Exception as e:  # one odd record must not stop the rest, or stay pending forever
                 con.rollback()
@@ -84,7 +84,7 @@ async def _psi_retry(con, rows, api_key: str, progress) -> None:
         async def one(r):
             started = now()
             async with sem:
-                res = await pagespeed.run(client, r["final_url"], api_key)
+                res = await pagespeed.run(client, r["final_url"], api_key, con=con)
             result = {**dict(r), "found_emails": jload(r["found_emails"]), **res}
             save(con, r["business_id"], result, started)  # the new run, its screenshot and refreshed findings
             con.commit()
