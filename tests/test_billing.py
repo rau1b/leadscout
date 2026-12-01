@@ -14,6 +14,7 @@ from leadscout.crm import pipeline
 from leadscout.demos import preview
 
 STAMP = "2026-11-20T10:00:00+05:30"
+REAL_PUBLISH = preview.publish  # before any test patches it
 
 
 @pytest.fixture
@@ -372,3 +373,36 @@ def test_accepted_proposal_shows_and_cannot_be_resent(home, client, wrangler):
     page = client.get("/leads/a").text
     assert "Proposal accepted" in page and 'action="/leads/a/proposal"' not in page
     assert ">Accepted<" in client.get("/deals").text
+
+
+def test_failed_resend_keeps_the_live_proposal(home, wrangler, monkeypatch):
+    """A new proposal whose deploy fails must not take the one already online down (now or at the next publish)."""
+    lead(home, "a", "replied")
+    pid = starter(home)
+    send(home, "a", pid)
+    old = deals.get(home, "a")["proposal_slug"]
+    real = REAL_PUBLISH
+    monkeypatch.setattr(preview, "publish", lambda con, cfg, actor="cli", include_proposal=None:
+                        real(con, cfg, run=FakeWrangler(fail=True), actor=actor, include_proposal=include_proposal))
+    with pytest.raises(proposals.Refused, match="nothing was sent"):
+        send(home, "a", pid, "3 weeks")
+    d = deals.get(home, "a")
+    assert (d["proposal_slug"], d["status"], d["timeline"]) == (old, "sent", "2 weeks")
+    assert (proposals.folder(home) / old / "index.html").exists()
+    assert [p.name for p in proposals.folder(home).iterdir()] == [old]  # the failed new page is gone
+
+    w = FakeWrangler()
+    real(home, config.load(), run=w)
+    assert f"p/{old}/index.html" in w.site
+
+
+def test_accept_after_expiry_is_recorded_but_not_won(home, wrangler):
+    lead(home, "a", "proposal")
+    send(home, "a", starter(home))
+    d = deals.get(home, "a")
+    late = (datetime.fromisoformat(d["expires_at"]) + timedelta(days=2)).isoformat()
+    sync(home, [{"key": f"accept:{d['proposal_slug']}", "slug": d["proposal_slug"], "at": late}])
+    assert home.execute("select status from leads where business_id = 'a'").fetchone()[0] == "proposal"
+    assert deals.get(home, "a")["status"] == "accepted"  # the lead page shows it, so you can follow up by hand
+    note = home.execute("select note from preview_items where kind = 'accept'").fetchone()[0]
+    assert note.startswith("accepted after the offer expired")

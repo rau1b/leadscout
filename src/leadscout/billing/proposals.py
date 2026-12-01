@@ -35,6 +35,10 @@ _env = Environment(
 )
 _env.filters["inr"] = inr
 
+# Slugs a send() in progress still needs on disk: the proposal that's online now must survive the deploy's orphan sweep,
+# or a failed re-send would delete its page while the deal row still points at it.
+_in_flight: set[str] = set()
+
 
 class Refused(ValueError):
     """The proposal can't be sent; the message says why in plain words."""
@@ -90,7 +94,7 @@ def remove_orphans(con) -> int:
     root = folder(con)
     if root is None or not root.exists():
         return 0
-    keep = {r[0] for r in con.execute("select proposal_slug from deals where proposal_slug is not null")}
+    keep = {r[0] for r in con.execute("select proposal_slug from deals where proposal_slug is not null")} | _in_flight
     gone = [d for d in root.iterdir() if d.is_dir() and d.name not in keep]
     for d in gone:
         shutil.rmtree(d, ignore_errors=True)
@@ -146,6 +150,8 @@ def send(con, cfg, business_id: str, package_id: int, timeline: str, price: str 
         (pkg["id"], amount, timeline, slug, expires_at, business_id),
     )
     con.commit()
+    keep = {before["proposal_slug"]} - {None}
+    _in_flight.update(keep)
     try:
         (publish or preview.publish)(con, cfg, actor=actor, include_proposal=slug)
     except preview.PreviewError as e:
@@ -158,6 +164,8 @@ def send(con, cfg, business_id: str, package_id: int, timeline: str, price: str 
         con.commit()
         shutil.rmtree(root / slug, ignore_errors=True)
         raise Refused(f"Couldn't put the proposal online, so nothing was sent: {e}") from None
+    finally:
+        _in_flight.difference_update(keep)
 
     con.execute("update deals set status = 'sent', sent_at = ? where business_id = ?", (db.now(), business_id))
     db.log_event(con, "proposal_sent", business_id, actor=actor, package_id=pkg["id"])  # C7: no price or text
@@ -173,7 +181,7 @@ def send(con, cfg, business_id: str, package_id: int, timeline: str, price: str 
 
 def apply_accept(con, slug: str, at: str) -> str | None:
     """An accept from the preview host. Returns a note when it couldn't be applied in full, else None."""
-    d = con.execute("select business_id, accepted_at from deals where proposal_slug = ?", (slug,)).fetchone()
+    d = con.execute("select business_id, accepted_at, expires_at from deals where proposal_slug = ?", (slug,)).fetchone()
     if d is None:
         return "no such proposal (forgotten or replaced)"
     if d["accepted_at"]:
@@ -181,6 +189,9 @@ def apply_accept(con, slug: str, at: str) -> str | None:
     con.execute("update deals set accepted_at = ?, status = 'accepted' where proposal_slug = ?", (at, slug))
     db.log_event(con, "proposal_accepted", d["business_id"], actor="preview-host")
     con.commit()
+    if d["expires_at"] and at > d["expires_at"]:
+        # The page can stay up until the next publish; an offer past its date doesn't win the deal on its own.
+        return "accepted after the offer expired: check the price still stands, then move it to Won yourself"
     try:
         pipeline.move(con, d["business_id"], "won", actor="preview-host")
     except pipeline.MoveRefused as e:
