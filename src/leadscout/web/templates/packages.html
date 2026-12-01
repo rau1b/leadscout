@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Packages · LeadScout{% endblock %}
+{% block main %}
+<a class="back" href="/deals"><svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Back to Deals</span></a>
+<div class="head">
+  <h1>Packages</h1>
+  <span class="meta">What you sell, at what price. Proposals offer only active packages; a change applies to new proposals, not ones already sent.</span>
+</div>
+
+{% if error %}<p class="note bad" role="alert">{{ error }}</p>{% elif saved %}<p class="note" role="status">Package saved.</p>{% endif %}
+
+{% if rows %}
+<div class="tablewrap"><table>
+  <thead><tr><th>Package</th><th class="num">Price</th><th class="hide-sm">Included</th><th>Offered</th><th></th></tr></thead>
+  <tbody>
+  {% for p in rows %}
+  <tr>
+    <td class="n">{{ p.name }}</td>
+    <td class="num">{{ p.price_inr|inr }}</td>
+    <td class="hide-sm">{% if p.inclusions %}{{ p.inclusions|join(', ') }}{% endif %}</td>
+    <td>
+      <form method="post" action="/packages/{{ p.id }}/active">
+        <input type="hidden" name="active" value="{{ '0' if p.active else '1' }}">
+        <button class="btn quiet small">{{ 'Yes, switch off' if p.active else 'No, switch on' }}</button>
+      </form>
+    </td>
+    <td><a class="btn quiet small" href="/packages?edit={{ p.id }}#form">Edit</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="empty"><strong>No packages yet.</strong>Add what you sell, for example a Starter site, a Business site and a Store, each with its price and what's included.</p>
+{% endif %}
+
+<section class="editor" id="form" style="max-width:40rem;margin-top:var(--s6)">
+  <h2>{% if editing %}Edit {{ editing.name }}{% else %}Add a package{% endif %}</h2>
+  <form method="post" action="/packages">
+    {% if editing %}<input type="hidden" name="package_id" value="{{ editing.id }}">{% endif %}
+    <div class="money">
+      <div class="field"><label for="pk_name">Name</label><input id="pk_name" type="text" name="name" maxlength="60" required value="{{ editing.name if editing else '' }}" placeholder="e.g. Starter"></div>
+      <div class="field"><label for="pk_price">Price (₹)</label><input id="pk_price" type="text" inputmode="numeric" name="price" required value="{{ editing.price_inr if editing else '' }}" placeholder="e.g. 15000"></div>
+    </div>
+    <div class="field"><label for="pk_inc">What's included, one per line</label>
+      <textarea id="pk_inc" name="inclusions" rows="6" style="min-height:140px" placeholder="e.g. 5-page mobile website&#10;Domain and hosting for a year&#10;Google Business Profile set-up">{{ editing.inclusions|join('\n') if editing else '' }}</textarea>
+      <p class="hint">Shown to the business on the proposal page, exactly as written. Only promise what you deliver.</p></div>
+    <div class="bar"><button class="btn">{% if editing %}Save changes{% else %}Add package{% endif %}</button>{% if editing %}<a class="btn quiet" href="/packages">Cancel</a>{% endif %}</div>
+  </form>
+</section>
+{% endblock %}

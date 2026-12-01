@@ -74,24 +74,7 @@
   </div>
 
   <div class="side">
-    {% if r.status in ('contacted', 'replied', 'meeting', 'proposal', 'won', 'lost') or deal.quote_inr or deal.paid_inr %}
-    <section id="deal">
-      <h2>Deal</h2>
-      <form method="post" action="/leads/{{ r.id }}/deal">
-        <div class="money">
-          <div class="field"><label for="quote_inr">Quoted (₹)</label><input id="quote_inr" type="text" inputmode="numeric" name="quote_inr" value="{{ deal.quote_inr or '' }}" placeholder="e.g. 15000"></div>
-          <div class="field"><label for="paid_inr">Paid so far (₹)</label><input id="paid_inr" type="text" inputmode="numeric" name="paid_inr" value="{{ deal.paid_inr or '' }}" placeholder="e.g. 7500"></div>
-        </div>
-        <div class="field"><label for="deal_note">Note</label><input id="deal_note" type="text" name="deal_note" value="{{ deal.deal_note or '' }}" placeholder="e.g. 50% advance, rest on launch"></div>
-        <div class="bar">
-          <button class="btn small" name="status" value="">Save</button>
-          {% if r.status == 'contacted' %}<button class="btn quiet small" name="status" value="replied">They replied</button>{% endif %}
-          {% if r.status in ('replied', 'meeting', 'proposal', 'won', 'lost') %}<a class="btn quiet small" href="/pipeline#card-{{ r.id }}">Move on the Pipeline board</a>{% endif %}
-        </div>
-        {% if deal.won_at %}<p class="hint">Won on {{ deal.won_at|day }}.</p>{% endif %}
-      </form>
-    </section>
-    {% endif %}
+    {% include "_deal.html" %}
     {% include "_crm_lead.html" %}
     {% include "_scores.html" %}
     {% include "_findings.html" %}

@@ -75,7 +75,7 @@ def test_publish_builds_the_site_sets_urls_and_logs(home):
     w = FakeWrangler()
     n = preview.publish(home, config.load(), run=w)
 
-    assert n == {"live": 2, "published": 2, "expired": 0, "blocked": 0}
+    assert n == {"live": 2, "published": 2, "expired": 0, "blocked": 0, "proposals": 0}
     assert [c[0][0] for c in w.calls] == ["deploy", "secret"]
     assert w.calls[1][1] == SECRET and w.calls[0][2] == "cf-token"  # the secret goes in over stdin, the token via the environment
     assert set(w.site) == {"index.html", "robots.txt", f"{a.slug}/index.html", f"{b.slug}/index.html"}
@@ -112,7 +112,7 @@ def test_expired_and_opted_out_demos_come_down(home):
 
     w = FakeWrangler()
     n = preview.publish(home, config.load(), run=w)
-    assert n == {"live": 1, "published": 0, "expired": 1, "blocked": 1}
+    assert n == {"live": 1, "published": 0, "expired": 1, "blocked": 1, "proposals": 0}
     assert set(w.site) == {"index.html", "robots.txt", f"{keep.slug}/index.html"}  # the deploy takes the other two down
     urls = dict(home.execute("select business_id, url from demos").fetchall())
     assert urls["old"] is None and urls["gone"] is None and urls["keep"]
@@ -246,7 +246,7 @@ def test_demos_page_and_buttons(home, monkeypatch):
         page = client.get("/demos").text
         assert "Smile Dental" in page and "Not online" in page and 'href="/demos"' in page
 
-        monkeypatch.setattr(preview, "publish", lambda con, cfg, actor: {"live": 1, "published": 1, "expired": 0, "blocked": 0})
+        monkeypatch.setattr(preview, "publish", lambda con, cfg, actor: {"live": 1, "published": 1, "expired": 0, "blocked": 0, "proposals": 0})
         r = client.post("/demos/publish", follow_redirects=False)
         assert r.status_code == 303 and "Published" in r.headers["location"]
 

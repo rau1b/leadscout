@@ -241,13 +241,16 @@ def build(con, business_id: str, sender: dict, actor: str = "cli") -> Demo:
 
 
 def remove_orphans(con) -> int:
-    """Delete demo folders whose row is gone (the business was forgotten or purged), so its details don't linger on disk.
-    compliance.forget() calls this (contract C8)."""
+    """Delete demo folders whose row is gone (the business was forgotten or purged), so its details don't linger on disk,
+    and the same for proposal folders. compliance.forget() calls this (contract C8)."""
+    from leadscout.billing import proposals  # proposal pages hold the business's name too (C8: forget reaches every copy)
+
+    swept = proposals.remove_orphans(con)
     root = folder(con)
     if root is None or not root.exists():
-        return 0
+        return swept
     live = {r[0] for r in con.execute("select slug from demos")}
     gone = [d for d in root.iterdir() if d.is_dir() and d.name not in live]
     for d in gone:
         shutil.rmtree(d, ignore_errors=True)
-    return len(gone)
+    return len(gone) + swept

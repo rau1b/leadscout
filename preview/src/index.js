@@ -1,12 +1,13 @@
 // LeadScout preview host: one Cloudflare Worker that serves the static demo pages and three small routes.
-// It stores no lead data: a view is a slug and a time, an unsubscribe is a token and a time. No IPs, no cookies.
+// It stores no lead data: a view or an accept is a slug and a time, an unsubscribe is a token and a time. No IPs, no cookies.
 //
 //   GET  /v/<slug>     view ping from a 1x1 image on each demo page (at most one per demo per 30 minutes)
 //   GET  /u/<token>    unsubscribe page with one confirm button
 //   POST /u/<token>    the unsubscribe itself, also the RFC 8058 one-click POST from mail apps
-//   GET  /api/sync     (bearer SYNC_SECRET) views and unsubscribes not yet handed to LeadScout
+//   POST /p/<slug>/accept  the Accept button on a proposal page; then a 303 to its static thank-you page
+//   GET  /api/sync     (bearer SYNC_SECRET) views, unsubscribes and accepts not yet handed to LeadScout
 //   POST /api/ack      (bearer SYNC_SECRET) LeadScout saved these keys: delete them here
-//   anything else      the static pages (env.ASSETS)
+//   anything else      the static pages (env.ASSETS): demos at /<slug>/, proposals at /p/<slug>/ and /p/<slug>/thanks/
 //
 // Bindings (wrangler config, written by `leadscout demos publish`): ASSETS, EVENTS (Workers KV), STUDIO (text), SYNC_SECRET (secret).
 
@@ -14,7 +15,7 @@ const ID = /^[A-Za-z0-9_-]{16,64}$/; // slugs and tokens: secrets.token_urlsafe(
 const SEEN_SECONDS = 1800;
 const MAX_ITEMS = 1000;
 // Per-route limits per minute, per Worker instance. Kept in memory only and never written anywhere.
-const LIMITS = { view: 30, unsub: 10, api: 30, page: 120 };
+const LIMITS = { view: 30, unsub: 10, accept: 10, api: 30, page: 120 };
 
 const GIF = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), (c) => c.charCodeAt(0));
 
@@ -27,7 +28,8 @@ export async function handle(request, env, now = Date.now()) {
   const path = url.pathname;
   let m;
   let res;
-  const kind = path.startsWith("/v/") ? "view" : path.startsWith("/u/") ? "unsub" : path.startsWith("/api/") ? "api" : "page";
+  const kind = path.startsWith("/v/") ? "view" : path.startsWith("/u/") ? "unsub" : path.startsWith("/api/") ? "api"
+    : /^\/p\/[^/]+\/accept$/.test(path) ? "accept" : "page";
   if (!allow(kind, request, now)) {
     res = text("Too many requests. Try again in a minute.", 429);
   } else if ((m = path.match(/^\/v\/([^/]+)$/)) && request.method === "GET") {
@@ -37,6 +39,9 @@ export async function handle(request, env, now = Date.now()) {
     else if (request.method === "POST") res = await unsubscribe(m[1], env, now);
     else if (request.method === "GET") res = unsubscribePage(m[1], env);
     else res = text("Method not allowed", 405);
+  } else if ((m = path.match(/^\/p\/([^/]+)\/accept$/))) {
+    if (request.method !== "POST") res = text("Method not allowed", 405);
+    else res = await accept(m[1], url, env, now);
   } else if (path === "/api/sync" && request.method === "GET") {
     res = (await authorised(request, env)) ? await pending(env) : text("Unauthorised", 401);
   } else if (path === "/api/ack" && request.method === "POST") {
@@ -65,6 +70,19 @@ async function view(slug, url, env, now) {
   return new Response(GIF, { headers: { "content-type": "image/gif", "cache-control": "no-store" } });
 }
 
+async function accept(slug, url, env, now) {
+  // Only proposals that are online count, so random slugs can't fill the store; an expired one is already gone.
+  const page = ID.test(slug) ? await env.ASSETS.fetch(new Request(`${url.origin}/p/${slug}/`)) : null;
+  if (!page || page.status !== 200) {
+    return html("Proposal not found", "<h1>This proposal isn't available</h1><p>It may have expired. Please contact us directly.</p>", 404);
+  }
+  const key = `accept:${slug}`;
+  if (!(await env.EVENTS.get(key))) {
+    await env.EVENTS.put(key, "1", { metadata: { slug, at: new Date(now).toISOString() } });
+  }
+  return new Response(null, { status: 303, headers: { location: `/p/${slug}/thanks/`, "cache-control": "no-store" } });
+}
+
 async function unsubscribe(token, env, now) {
   const key = `unsub:${token}`;
   if (!(await env.EVENTS.get(key))) {
@@ -88,13 +106,14 @@ function unsubscribePage(token, env) {
 async function pending(env) {
   const views = [];
   const unsubscribes = [];
-  for (const [prefix, out, field] of [["view:", views, "slug"], ["unsub:", unsubscribes, "token"]]) {
+  const accepts = [];
+  for (const [prefix, out, field] of [["view:", views, "slug"], ["unsub:", unsubscribes, "token"], ["accept:", accepts, "slug"]]) {
     const listed = await env.EVENTS.list({ prefix, limit: MAX_ITEMS });
     for (const k of listed.keys) {
       if (k.metadata && k.metadata[field]) out.push({ key: k.name, [field]: k.metadata[field], at: k.metadata.at });
     }
   }
-  return json({ views, unsubscribes });
+  return json({ views, unsubscribes, accepts });
 }
 
 async function ack(request, env) {
@@ -107,7 +126,7 @@ async function ack(request, env) {
   const keys = Array.isArray(body && body.keys) ? body.keys.slice(0, MAX_ITEMS) : [];
   let deleted = 0;
   for (const k of keys) {
-    if (typeof k === "string" && (k.startsWith("view:") || k.startsWith("unsub:"))) {
+    if (typeof k === "string" && (k.startsWith("view:") || k.startsWith("unsub:") || k.startsWith("accept:"))) {
       await env.EVENTS.delete(k);
       deleted += 1;
     }
@@ -166,14 +185,14 @@ function json(data) {
   return new Response(JSON.stringify(data), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
 }
 
-function html(title, body) {
+function html(title, body, status = 200) {
   return new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title}</title>
 <style>body{font:17px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 16px;color:#1d1b18;background:#f7f5f0}
 button{font:inherit;font-weight:600;padding:12px 22px;border:0;border-radius:10px;background:#1d1b18;color:#fff;cursor:pointer}</style>
 </head><body>${body}</body></html>`,
-    { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
+    { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
   );
 }
 

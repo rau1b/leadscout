@@ -38,7 +38,7 @@ Added by migration `0004_demos.sql`. One row per business: rebuilding a demo rep
 ## C7 details: events written so far
 
 - Find & qualify: `opted_out` (from `compliance.opt_out_business`); `audit_done` (data: `site_class`) and `findings_updated` (data: `codes`, `count`), from each audit; `visit_logged` (data: `outcome`), from the visit planner; `whatsapp_opened` (data: `section`), when a WhatsApp chat is opened; `reply_labelled` (data: `label`, `by`), when the rules, Claude or you label a reply.
-- Show & close: `demo_built`, `demo_published` and `demo_expired` (data: `template`); `demo_viewed` (actor `preview-host`, no data); `stage_changed` (data: `from`, `to`, the two lead statuses only); `task_done` (no data: never the task text).
+- Show & close: `demo_built`, `demo_published` and `demo_expired` (data: `template`); `demo_viewed` (actor `preview-host`, no data); `stage_changed` (data: `from`, `to`, the two lead statuses only); `task_done` (no data: never the task text); `proposal_sent` (data: `package_id`); `proposal_accepted` (actor `preview-host`, no data).
 - Shared: `settings_changed` (data: the changed key names).
 
 The other types in C7 are planned. When you start writing one, add it to this list in the same PR.

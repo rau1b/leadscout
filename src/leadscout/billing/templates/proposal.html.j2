@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+{% include "_head.html.j2" %}
+<title>Proposal for {{ business }}</title>
+</head>
+<body>
+<main>
+  <p class="from">From {{ us.studio }}</p>
+  <h1>A website for {{ business }}</h1>
+
+  <section class="card" aria-labelledby="pkg">
+    <h2 id="pkg">{{ package.name }}</h2>
+    <p class="price">{{ price|inr }}</p>
+    {% if package.inclusions %}
+    <ul>
+      {% for item in package.inclusions %}<li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <dl>
+      <dt>Ready in</dt><dd>{{ timeline }}</dd>
+      <dt>Offer valid until</dt><dd>{{ valid_until }}</dd>
+    </dl>
+  </section>
+
+  {% if demo_url %}
+  <section class="card">
+    <h2>The concept page</h2>
+    <p><a href="{{ demo_url }}">See the concept page we made for {{ business }}</a></p>
+  </section>
+  {% endif %}
+
+  <section class="card" aria-labelledby="go">
+    <h2 id="go">Happy to go ahead?</h2>
+    <form method="post" action="/p/{{ slug }}/accept">
+      <button type="submit">Accept this proposal</button>
+    </form>
+    <p class="muted">Accepting tells {{ us.studio }} you'd like to start. Nothing is charged here; we'll contact you to agree the next steps.</p>
+  </section>
+
+  {% if us.phone or us.email %}
+  <section class="card contact">
+    <h2>Questions?</h2>
+    <p>{% if us.person %}{{ us.person }}, {% endif %}{{ us.studio }}</p>
+    <p>{% if us.phone %}<a href="{{ us.tel }}">{{ us.phone }}</a>{% endif %}{% if us.email %}<a href="mailto:{{ us.email }}">{{ us.email }}</a>{% endif %}</p>
+  </section>
+  {% endif %}
+</main>
+</body>
+</html>

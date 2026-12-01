@@ -1,0 +1,54 @@
+{# Show & close: the lead's deal and proposal. Included once in lead.html; data from deal_panel() (web/billing.py). #}
+{% set dp = deal_panel(r.id, r.status) %}
+{% if dp.show %}
+<section id="deal">
+  <h2>Deal</h2>
+  {% set d = dp.deal %}
+  {% if dp.proposal %}
+  <p class="hint">
+    {% if dp.proposal == 'accepted' %}<span class="st st-won">Proposal accepted</span> {{ d.accepted_at|day }}.
+    {% elif dp.expired %}<span class="st st-lost">Proposal expired</span> {{ d.expires_at|day }}.
+    {% else %}<span class="st st-proposal">Proposal sent</span> {{ d.sent_at|day }}, open until {{ d.expires_at|day }}.{% endif %}
+    {% if dp.proposal_url and not dp.expired %}<br><a href="{{ dp.proposal_url }}" target="_blank" rel="noopener" style="overflow-wrap:anywhere">{{ dp.proposal_url }}</a>{% endif %}
+  </p>
+  {% endif %}
+  {% if dp.editable %}
+  <form method="post" action="/leads/{{ r.id }}/deal">
+    <div class="money">
+      <div class="field"><label for="quote_inr">Quoted (₹)</label><input id="quote_inr" type="text" inputmode="numeric" name="quote_inr" value="{{ d.quote_inr if d and d.quote_inr else '' }}" placeholder="e.g. 15000"></div>
+      <div class="field"><label for="paid_inr">Paid so far (₹)</label><input id="paid_inr" type="text" inputmode="numeric" name="paid_inr" value="{{ d.paid_inr if d and d.paid_inr else '' }}" placeholder="e.g. 7500"></div>
+    </div>
+    <div class="field"><label for="deal_note">Note</label><input id="deal_note" type="text" name="deal_note" maxlength="300" value="{{ d.note if d and d.note else '' }}" placeholder="e.g. 50% advance, rest on launch"></div>
+    <div class="bar">
+      <button class="btn small" name="status" value="">Save</button>
+      {% if r.status == 'contacted' %}<button class="btn quiet small" name="status" value="replied">They replied</button>{% endif %}
+      {% if r.status in ('replied', 'meeting', 'proposal', 'won', 'lost') %}<a class="btn quiet small" href="/pipeline#card-{{ r.id }}">Move on the Pipeline board</a>{% endif %}
+    </div>
+    {% if d and d.won_at %}<p class="hint">Won on {{ d.won_at|day }}.</p>{% endif %}
+  </form>
+  {% else %}
+  <p class="hint">Quoted {{ d.quote_inr|inr or '—' }}, paid {{ d.paid_inr|inr or '—' }}.</p>
+  {% endif %}
+
+  {% if dp.sendable %}
+  <h3 style="font-size:17px;margin:var(--s5) 0 var(--s3)">{% if dp.proposal %}Send a new proposal{% else %}Proposal{% endif %}</h3>
+  {% if dp.packages %}
+  <form method="post" action="/leads/{{ r.id }}/proposal"
+        data-confirm="Put this proposal online for {{ r.name }} and move them to Proposal?{% if dp.proposal %} The old link stops working.{% endif %}">
+    <div class="field"><label for="package_id">Package</label>
+      <select id="package_id" name="package_id" required>
+        {% for p in dp.packages %}<option value="{{ p.id }}">{{ p.name }}, {{ p.price_inr|inr }}</option>{% endfor %}
+      </select></div>
+    <div class="money">
+      <div class="field"><label for="p_price">Price (₹, optional)</label><input id="p_price" type="text" inputmode="numeric" name="price" placeholder="the package price"></div>
+      <div class="field"><label for="p_timeline">Ready in</label><input id="p_timeline" type="text" name="timeline" maxlength="60" required placeholder="e.g. 2 weeks"></div>
+    </div>
+    <div class="bar"><button class="btn small">Publish proposal</button></div>
+    <p class="hint">A page on your preview host with the package, price, timeline, the demo link if it's online, and an Accept button. It expires after 30 days. Send them the link yourself.</p>
+  </form>
+  {% else %}
+  <p class="hint">Add a package first on the <a href="/packages">Packages</a> page.</p>
+  {% endif %}
+  {% endif %}
+</section>
+{% endif %}

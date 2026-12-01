@@ -185,7 +185,7 @@ def test_deal_form_never_changes_a_pipeline_stage(con, client, old, to):
     """The old Deals form keeps only the amounts for pipeline leads; stage changes go through the board (C6, C7)."""
     lead(con, "d", old)
     client.post("/leads/d/deal", data={"status": to, "quote_inr": "15,000"}, follow_redirects=False)
-    r = con.execute("select status, won_at, quote_inr from leads where business_id = 'd'").fetchone()
+    r = con.execute("select l.status, l.won_at, d.quote_inr from leads l join deals d using (business_id) where business_id = 'd'").fetchone()
     assert (r["status"], r["won_at"], r["quote_inr"]) == (old, None, 15000)
     assert events(con, "d") == []
 
