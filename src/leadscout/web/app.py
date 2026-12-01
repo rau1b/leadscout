@@ -17,7 +17,7 @@ from leadscout.audit import findings
 from leadscout.audit.classify import LABELS
 from leadscout.compliance import in_window, lead_is_suppressed, opt_out
 from leadscout.config import IST
-from leadscout.db import jload, now
+from leadscout.db import jload, log_event, now
 from leadscout.mailer.sender import daily_cap, next_item, sent_today, today_ist
 from leadscout.pitch import jobs, templates
 
@@ -375,8 +375,10 @@ def set_status(lead_id: str, status: str = Form(...)):
 
 
 def whatsapp_today(con) -> int:
+    """New WhatsApp chats opened today. A chat with someone who said yes (kind 'chat') isn't a new cold chat."""
     return con.execute(
-        "select count(*) from outreach where channel = 'whatsapp' and substr(sent_at, 1, 10) = ?", (today_ist().isoformat(),)
+        "select count(*) from outreach where channel = 'whatsapp' and kind = 'first' and substr(sent_at, 1, 10) = ?",
+        (today_ist().isoformat(),),
     ).fetchone()[0]
 
 
@@ -385,24 +387,32 @@ def whatsapp_cap(cfg) -> int:
 
 
 @app.post("/leads/{lead_id}/whatsapp")
-def open_whatsapp(lead_id: str):
-    """Count the chat, then hand over to WhatsApp. You still write and send the message yourself."""
-    con = db.connect()
+def open_whatsapp(lead_id: str, queue: str = Form("")):
+    """Count the chat, then hand over to WhatsApp. You still write and send the message yourself.
+    From the WhatsApp page (queue=1) the text is that list's message. People who said yes don't count towards the cap."""
+    from leadscout.web import whatsapp as wa_queue
+
+    con, cfg = db.connect(), config.load()
     r = lead_row(lead_id)
-    link = wa_link(r)
+    back = "/whatsapp" if queue else f"/leads/{lead_id}"
+    entry, section = wa_queue.lead_entry(con, lead_id)
+    if queue and section is None:
+        return RedirectResponse(f"/whatsapp?msg={quote('That lead is no longer on the WhatsApp list.')}", status_code=303)
+    link = wa_link({**dict(r), "whatsapp": wa_queue.message(con, cfg, entry, section)} if queue else r)
     if not link or r["status"] in ("opted_out", "bounced"):
-        return RedirectResponse(f"/leads/{lead_id}?msg={quote('No WhatsApp chat for this lead.')}", status_code=303)
-    done, cap = whatsapp_today(con), whatsapp_cap(config.load())
+        return RedirectResponse(f"{back}?msg={quote('No WhatsApp chat for this lead.')}", status_code=303)
+    done, cap = whatsapp_today(con), whatsapp_cap(cfg)
     already = con.execute("select 1 from outreach where business_id = ? and channel = 'whatsapp'", (lead_id,)).fetchone()
     if not already:
-        if done >= cap:
+        if done >= cap and section != "said_yes":
             msg = f"You've opened {done} new WhatsApp chats today (limit {cap}). Try again tomorrow."
-            return RedirectResponse(f"/leads/{lead_id}?msg={quote(msg)}", status_code=303)
+            return RedirectResponse(f"{back}?msg={quote(msg)}", status_code=303)
         con.execute(
-            "insert into outreach (business_id, channel, kind, to_addr, sent_at) values (?, 'whatsapp', 'first', ?, ?)",
-            (lead_id, r["phone"], now()),
+            "insert into outreach (business_id, channel, kind, to_addr, sent_at) values (?, 'whatsapp', ?, ?, ?)",
+            (lead_id, "chat" if section == "said_yes" else "first", r["phone"], now()),
         )
-        con.commit()
+    log_event(con, "whatsapp_opened", lead_id, actor="dashboard", section=section or "lead page")  # C7: no phone, no text
+    con.commit()
     return RedirectResponse(link, status_code=303)
 
 
@@ -471,3 +481,4 @@ from leadscout.web import demos as demos_area  # noqa: E402,F401
 from leadscout.web import report  # noqa: E402,F401
 from leadscout.web import site_verdict  # noqa: E402,F401
 from leadscout.web import visits  # noqa: E402,F401
+from leadscout.web import whatsapp as whatsapp_area  # noqa: E402,F401

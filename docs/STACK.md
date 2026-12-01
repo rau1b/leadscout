@@ -63,6 +63,15 @@ A link is judged by where it lands: a short link that ends on Google search, a b
 
 The total is their weighted mean (`[scoring.weights]`, defaults in `config.py`) and goes into `leads.score`, so `min_score`, pitch selection and the Leads list work as before. The four parts, the reasons and the weights version go into `scores`, one row per business. A lead with Need 0 is excluded ("Nothing measured to fix"). Google's numbers are never stored, only reasons like "Well reviewed on Google".
 
+## WhatsApp queue
+
+The WhatsApp page (`web/whatsapp.py`) lists who to message by hand, only mobile numbers that aren't opted out and aren't in rau1b's stages. It has three lists:
+- **Said yes:** they replied, or were interested at a visit. This doesn't count towards the daily limit.
+- **Met in person:** a visit marked visited, no chat yet. The message names the top finding from their report.
+- **Cold (risky):** collapsed behind Meta's opt-in warning. The message is the drafted pitch's WhatsApp text.
+
+"Open chat" goes through the lead's existing WhatsApp route: it counts the new chat against `whatsapp_daily_cap` (not for "Said yes"), logs `whatsapp_opened` (section only) and opens a `wa.me` link with the text prefilled. "They said no" opts the lead out for good. Nothing is ever sent automatically.
+
 ## Visit planner
 
 The Visits page (`web/visits.py`) plans a day on foot. Pick an area or locality and a date to list up to 12 of the best leads not visited yet (new or drafted, Need above 0, not opted out). Leads with no email come first, since a visit is their only channel. Plan them, then order the walk by nearest neighbour from a lead you pick or an address (looked up once with Nominatim and cached in `meta`), with the km between stops. "Print day" gives a route sheet (name, address, phone, a Google Maps link) followed by each lead's audit report, each on its own A4 page. Afterwards, mark each stop:
