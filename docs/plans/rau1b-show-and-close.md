@@ -4,6 +4,12 @@
 
 Written 25 Nov 2026. Jason's plan is `docs/plans/jason-find-and-qualify.md`.
 
+**Changes since it was written** (these override the steps below):
+
+- 30 Nov 2026: demo sites are paused. Skip Phase 2 Step 4 (before/after) and Step 5. Leave the demo code and the preview host as they are; the host is still needed for unsubscribe links (C4) and proposal pages.
+- 30 Nov 2026: Won and Lost stay final for now. A "Reopen" from Lost to Replied is agreed for later (a small C6 change Jason has OK'd).
+- 1 Dec 2026: no UPI and no GST. Invoices carry no UPI ID or QR code, and no GSTIN or tax lines. Phase 4 Step 4 and the Phase 5 invoice register below are already updated.
+
 ## How to use this plan
 
 You build the Show & close half of LeadScout 2.0 on your own, one step at a time, without waiting for Jason. Each step below has a goal, a prompt for Claude Code, and a done-when check. Do the steps in order; each one ends in a pull request you merge yourself.
@@ -186,20 +192,19 @@ Read CLAUDE.md, docs/TRACKS.md and docs/CONTRACTS.md first. Branch rau1b: git fe
 
 Done when: a test proposal opened on your phone can be accepted, and the lead turns Won after sync.
 
-### Step 4: invoices with a UPI QR code (2–3 days)
+### Step 4: invoices (2 days)
 
 ```
 Read CLAUDE.md, docs/TRACKS.md and docs/CONTRACTS.md first. Branch rau1b: git fetch origin, merge origin/main, run tests.
 
-1. New migration: invoices(id, number unique, deal_id, items_json, gstin, place_of_supply, tax_json, total_inr, issued_at, due_at, status) and payments(id, invoice_id, amount_inr, method one of UPI, bank, cash, paid_at, reference).
-2. Config [billing]: studio legal name, address, UPI ID, optional gstin. Numbers run per Indian financial year (INV-2026-27-001) and never repeat or get reused.
-3. When gstin is set, show GST fields and split CGST/SGST or IGST by place of supply; when it isn't, issue a plain invoice with no tax lines. Add a note in the README that the format should be checked with a CA; don't give tax advice in the app.
-4. A UPI QR code (the qrcode package, SVG) encoding upi://pay?pa=<UPI ID>&pn=<name>&am=<amount due>&cu=INR&tn=<invoice number>, printed on the invoice.
-5. An A4 print layout plus `leadscout invoice <number> --pdf` using Playwright. Record part and full payments; a fully paid invoice logs invoice_paid; sending one logs invoice_sent. Invoices are never deleted, only cancelled with a reason (keep this even on forget: tell me in your report how you handled forget for invoices, since tax records may need keeping).
-6. Offline tests: numbering across a financial year boundary, GST and no-GST totals, QR payload, payments. Ruff and full suite pass. Commit, push, PR, merge when green.
+1. New migration: invoices(id, number unique, deal_id, items_json, total_inr, issued_at, due_at, status) and payments(id, invoice_id, amount_inr, method one of bank, UPI, cash, paid_at, reference). The method is only a record of how the client paid; LeadScout takes no payments.
+2. Config [billing]: studio legal name and address. Numbers run per Indian financial year (INV-2026-27-001) and never repeat or get reused.
+3. A plain invoice: no GSTIN, no tax lines, no UPI ID or QR code. Add a note in the README that the format should be checked with a CA; don't give tax advice in the app.
+4. An A4 print layout plus `leadscout invoice <number> --pdf` using Playwright. Record part and full payments; a fully paid invoice logs invoice_paid; sending one logs invoice_sent. Invoices are never deleted, only cancelled with a reason (keep this even on forget: tell me in your report how you handled forget for invoices, since tax records may need keeping).
+5. Offline tests: numbering across a financial year boundary, totals, part and full payments, cancelling. Ruff and full suite pass. Commit, push, PR, merge when green.
 ```
 
-Done when: you can issue an invoice, scan its QR code with a UPI app (stop before paying), and mark it paid.
+Done when: you can issue an invoice, print it or save it as a PDF, record a payment and see it marked paid.
 
 ### Step 5 (if time allows): client content form
 
@@ -220,7 +225,7 @@ Your half of Phase 5 is the revenue report; Jason's half is the lead funnel, sco
 ```
 Read CLAUDE.md, docs/TRACKS.md and docs/CONTRACTS.md first. Branch rau1b: git fetch origin, merge origin/main, run tests.
 
-New page web/revenue.py: deals won and money collected per month; by package; by business type (businesses.basic_category, contract C3, falling back to category) and locality; proposal acceptance rate; average days from reply to paid (from events, contract C7); demos built vs viewed vs won; invoices outstanding with days overdue. Add a CSV export of the invoice register for your CA (number, date, client, GSTIN if any, taxable value, tax, total). Offline tests with a seeded database. Ruff and full suite pass. Commit, push, PR, merge when green.
+New page web/revenue.py: deals won and money collected per month; by package; by business type (businesses.basic_category, contract C3, falling back to category) and locality; proposal acceptance rate; average days from reply to paid (from events, contract C7); demos built vs viewed vs won; invoices outstanding with days overdue. Add a CSV export of the invoice register for your CA (number, date, client, total, paid, status). Offline tests with a seeded database. Ruff and full suite pass. Commit, push, PR, merge when green.
 ```
 
 **Finishing 2.0:** Jason tags `v2.0.0` once his Phase 5 steps and your Phase 4 gate are both in main. Nothing for you to coordinate.
@@ -234,7 +239,7 @@ The demo test is the most important task in this plan: it decides whether the fl
 - [ ] Keep going to 20 demos shown, across at least two business types. From Phase 4 Step 2 onwards, record reactions as notes in LeadScout; before that, a simple sheet is fine.
 - [ ] Decide go or no-go: if the 20 demos get clearly better replies than plain pitches, carry on with Phase 2 Steps 3–5. If not, skip to Phase 4.
 - [ ] Before Step 3: create a free Cloudflare account and put the studio domain's DNS on it, so `demo.<studio domain>` can point at the preview host.
-- [ ] Before Phase 4 Step 3: decide your packages and prices, and get your UPI ID and (if registered) GSTIN ready.
+- [ ] Before Phase 4 Step 3: decide your packages and prices.
 
 ## When something goes wrong
 
