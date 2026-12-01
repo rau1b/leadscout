@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from leadscout.compliance import in_window, is_opted_out, is_suppressed, opt_out, suppress
 from leadscout.config import IST
 from leadscout.db import get_meta, now, set_meta
+from leadscout.mailer import reply_labels
 from leadscout.outreach import unsubscribe
 from leadscout.pitch import templates
 
@@ -190,7 +191,7 @@ def resolve_stuck(con, gmail) -> dict:
 
 def check_replies(con, cfg, gmail) -> dict:
     """Save new replies and update lead status. Ongoing conversations are checked too, so later replies show up."""
-    counts = {"replied": 0, "opted_out": 0, "bounced": 0}
+    counts = {"replied": 0, "opted_out": 0, "bounced": 0, "auto_reply": 0}
     rows = con.execute(
         """select l.business_id, l.email, l.status, o.thread_id, b.phone from leads l
            join businesses b on b.id = l.business_id
@@ -207,6 +208,9 @@ def check_replies(con, cfg, gmail) -> dict:
             if not cur.rowcount:
                 continue  # already saved
             counts[m["kind"]] += 1
+            reply_labels.label_by_rule(con, m["id"], r["business_id"], m["kind"], m["body"])
+            if m["kind"] == "auto_reply":
+                continue  # an out-of-office: the lead stays as it is, so its one follow-up still goes out
             if r["status"] == "won":
                 continue  # a paying customer: never auto-opt-out; the saved reply shows it, you decide
             # A first answer moves the lead on; a later "no" always wins. Meeting and proposal (Show & close, C6) only

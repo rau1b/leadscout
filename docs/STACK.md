@@ -63,6 +63,13 @@ A link is judged by where it lands: a short link that ends on Google search, a b
 
 The total is their weighted mean (`[scoring.weights]`, defaults in `config.py`) and goes into `leads.score`, so `min_score`, pitch selection and the Leads list work as before. The four parts, the reasons and the weights version go into `scores`, one row per business. A lead with Need 0 is excluded ("Nothing measured to fix"). Google's numbers are never stored, only reasons like "Well reviewed on Google".
 
+## Reply sorting
+
+Every reply gets one label: interested, question, not now, opt-out, bounce or auto-reply (`reply_labels`, set in `mailer/reply_labels.py`).
+- **Rules** label new replies as they arrive. Opt-outs and bounces are applied automatically, as before. Auto-replies (from the `Auto-Submitted`, `X-Autoreply`, `X-Autorespond` and `Precedence` headers, or a subject such as "Automatic reply" or "Out of office") are stored as kind `auto_reply`: the lead stays contacted, so its one follow-up still goes out, and they add no Intent and never reach WhatsApp "Said yes".
+- **Claude Code** suggests labels for the rest, with no API: `leadscout replies export`, then `/sort-replies`, then `leadscout replies import` (which deletes both files). A Claude label changes nothing; its opt-out suggestions wait for your Confirm.
+- **You** confirm or change any label on the Replies page, and your choice always wins. Opt-out opts the business out for good (it can't be undone there); bounce suppresses the address; auto-reply puts a replied lead back to contacted.
+
 ## WhatsApp queue
 
 The WhatsApp page (`web/whatsapp.py`) lists who to message by hand, only mobile numbers that aren't opted out and aren't in rau1b's stages. It has three lists:
