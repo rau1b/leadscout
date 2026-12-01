@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Pipeline · LeadScout{% endblock %}
+{% block main %}
+<link rel="stylesheet" href="/static/pipeline.css">
+<script src="/static/alpine-3.17.5.min.js" defer></script>
+<div class="head">
+  <h1>Pipeline</h1>
+  <span class="meta">Leads that replied, from first talk to won or lost. Drag a card, or use its buttons. Won and Lost are final.</span>
+</div>
+
+{% if error %}<p class="note bad" role="alert">{{ error }}</p>{% endif %}
+
+{% macro card(c) %}
+<li class="pcard{% if c.locked %} locked{% endif %}" id="card-{{ c.id }}" data-id="{{ c.id }}"
+    {% if c.movable %}draggable="true" @dragstart="drag = $el.dataset.id" @dragend="drag = null; over = null" :class="drag === $el.dataset.id && 'lifted'"{% endif %}>
+  <a class="pname" href="/leads/{{ c.id }}">{{ c.name }}</a>
+  {% if c.area %}<span class="hint">{{ c.area }}</span>{% endif %}
+  <span class="pdemo">{{ c.demo }}</span>
+  {% if c.locked %}
+  <span class="st st-{{ c.status if c.status in ('opted_out', 'bounced') else 'opted_out' }}">{{ status_labels[c.status] if c.status in ('opted_out', 'bounced') else 'Suppressed' }}</span>
+  <span class="hint">Read-only: they said no or the address bounced.</span>
+  {% elif c.movable %}
+  <div class="pmoves">
+    {% for t in targets if t != c.status %}
+    <form method="post" action="/pipeline/{{ c.id }}/move" id="move-{{ c.id }}-{{ t }}"
+          {% if t in ('won', 'lost') %}data-confirm="Mark {{ c.name }} as {{ labels[t] }}? This is final."{% endif %}>
+      <input type="hidden" name="to" value="{{ t }}">
+      <button class="btn small quiet">{{ labels[t] }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+</li>
+{% endmacro %}
+
+<div class="board" x-data="{ drag: null, over: null,
+       target(col) { return this.drag && document.getElementById('move-' + this.drag + '-' + col) },
+       drop(col) { const f = this.target(col); this.drag = null; this.over = null; if (f) f.requestSubmit() } }">
+  {% for col in columns %}
+  <section class="pcol pcol-{{ col }}" data-col="{{ col }}" aria-labelledby="h-{{ col }}"
+           @dragover="if (target($el.dataset.col)) { $event.preventDefault(); over = $el.dataset.col }"
+           @dragleave="if (!$el.contains($event.relatedTarget)) over = null"
+           @drop.prevent="drop($el.dataset.col)"
+           :class="over === $el.dataset.col && 'over'">
+    <h2 id="h-{{ col }}"><span class="st st-{{ col }}">{{ labels[col] }}</span> <small>{{ cols[col]|length }}</small></h2>
+    {% if cols[col] %}
+    <ul>{% for c in cols[col] %}{{ card(c) }}{% endfor %}</ul>
+    {% else %}
+    <p class="hint">{% if col == 'replied' %}Nobody waiting. New replies land here.{% else %}Nothing here.{% endif %}</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+
+{% if cols.out %}
+<section class="pout" aria-labelledby="h-out">
+  <h2 id="h-out">Replied, then opted out or bounced <small>{{ cols.out|length }}</small></h2>
+  <ul>{% for c in cols.out %}{{ card(c) }}{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

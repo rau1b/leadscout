@@ -135,6 +135,8 @@ textarea { resize: vertical; min-height: 220px; }
 .st-contacted { background: var(--contacted); color: var(--contacted-text); }
 .st-replied { background: var(--green); color: #fff; }
 .st-won { background: var(--green-deep); color: #fff; }
+.st-meeting { background: var(--linen); color: var(--green-deep); border-color: var(--green); }
+.st-proposal { background: var(--input); color: var(--green-deep); border-color: var(--green-deep); }
 .st-lost { background: var(--chip); color: var(--quiet); text-decoration: line-through; }
 .st-opted_out { border-color: var(--danger); color: var(--danger); }
 .st-bounced { background: var(--danger); color: #fff; }

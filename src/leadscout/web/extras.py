@@ -82,17 +82,16 @@ def rupees(text: str) -> int | None:
 
 @app.post("/leads/{lead_id}/deal")
 def save_deal(lead_id: str, quote_inr: str = Form(""), paid_inr: str = Form(""), deal_note: str = Form(""), status: str = Form("")):
+    """Saves the amounts and note. The only stage change here is "They replied" for a contacted lead; meeting, proposal,
+    won and lost go through the pipeline board (crm/pipeline.py), which checks the move and logs stage_changed (C6, C7)."""
     con = db.connect()
     lead_row(lead_id)
     con.execute(
         "update leads set quote_inr = ?, paid_inr = ?, deal_note = ?, updated_at = ? where business_id = ?",
         (rupees(quote_inr), rupees(paid_inr), deal_note.strip() or None, now(), lead_id),
     )
-    if status in ("won", "lost", "replied") and not lead_is_suppressed(con, lead_id):
-        con.execute(
-            "update leads set status = ?, won_at = case when ? = 'won' then ? else won_at end where business_id = ?",
-            (status, status, now(), lead_id),
-        )
+    if status == "replied" and not lead_is_suppressed(con, lead_id):
+        con.execute("update leads set status = 'replied' where business_id = ? and status = 'contacted'", (lead_id,))
     con.commit()
     return RedirectResponse(f"/leads/{lead_id}?saved=deal#deal", status_code=303)
 
@@ -103,11 +102,11 @@ def deals(request: Request):
     rows = con.execute(
         """select b.id, b.name, b.area, l.status, l.quote_inr, l.paid_inr, l.deal_note, l.won_at, l.updated_at
            from leads l join businesses b on b.id = l.business_id
-           where l.quote_inr is not null or l.paid_inr is not null or l.status in ('won', 'replied')
-           order by case l.status when 'won' then 0 when 'replied' then 1 else 2 end, l.updated_at desc"""
+           where l.quote_inr is not null or l.paid_inr is not null or l.status in ('won', 'replied', 'meeting', 'proposal')
+           order by case l.status when 'won' then 0 when 'proposal' then 1 when 'meeting' then 2 when 'replied' then 3 else 4 end, l.updated_at desc"""
     ).fetchall()
     won = [r for r in rows if r["status"] == "won"]
-    talking = [r for r in rows if r["status"] == "replied"]
+    talking = [r for r in rows if r["status"] in ("replied", "meeting", "proposal")]
     totals = {
         "won": len(won),
         "won_value": sum(r["quote_inr"] or 0 for r in won),
