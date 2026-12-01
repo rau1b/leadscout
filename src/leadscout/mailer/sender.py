@@ -146,10 +146,13 @@ def stuck_claims(con) -> list[dict]:
     for r in con.execute("select key, value from meta where key like 'sending:%'").fetchall():
         bid, kind, n = r["key"][len("sending:"):].rsplit(":", 2)
         n = int(n)
+        # email rows only: a WhatsApp 'first' row must not hide a stuck email send
         if kind == "first":
-            recorded = con.execute("select 1 from outreach where business_id = ? and kind = 'first'", (bid,)).fetchone()
+            recorded = con.execute("select 1 from outreach where business_id = ? and channel = 'email' and kind = 'first'", (bid,)).fetchone()
         else:
-            recorded = con.execute("select count(*) from outreach where business_id = ? and kind = 'followup'", (bid,)).fetchone()[0] > n
+            recorded = con.execute(
+                "select count(*) from outreach where business_id = ? and channel = 'email' and kind = 'followup'", (bid,)
+            ).fetchone()[0] > n
         if recorded or datetime.fromisoformat(r["value"]) > cutoff:
             continue
         lead = con.execute("select b.name, l.email from leads l join businesses b on b.id = l.business_id where l.business_id = ?", (bid,)).fetchone()
