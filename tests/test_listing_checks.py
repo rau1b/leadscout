@@ -172,7 +172,7 @@ def test_recheck_fills_new_checks_and_keeps_pagespeed(con, monkeypatch):
         seen.append(business["name"])
         return {"site_class": "real", "final_url": url, "https": 1, "name_on_page": 1}
 
-    async def pagespeed(client, url, key=""):
+    async def pagespeed(client, url, key="", con=None):
         psi.append(url)
         return {"perf_score": 88, "psi_error": None}
 

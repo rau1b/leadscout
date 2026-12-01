@@ -85,6 +85,11 @@ def _token_path():
     return data_dir() / "gmail_token.json"
 
 
+def login_stamp_path():
+    """Touched by each `leadscout gmail-login` only. The token file can't tell: every hourly refresh rewrites it."""
+    return data_dir() / "gmail_login.stamp"
+
+
 def login() -> str:
     creds_file = data_dir() / "gmail_credentials.json"
     if not creds_file.exists():
@@ -92,6 +97,7 @@ def login() -> str:
     flow = InstalledAppFlow.from_client_secrets_file(str(creds_file), SCOPES)
     creds = flow.run_local_server(port=0)
     _token_path().write_text(creds.to_json(), encoding="utf-8")
+    login_stamp_path().write_text(datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
     return Gmail().profile_email()
 
 

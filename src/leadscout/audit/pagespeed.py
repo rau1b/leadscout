@@ -1,19 +1,35 @@
 """Google PageSpeed Insights (free). Mobile strategy = mid-range phone on slow 4G."""
 
 import asyncio
+from datetime import datetime
 
 import httpx
+
+from leadscout.config import IST
 
 PSI = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
 CATEGORIES = ("PERFORMANCE", "SEO", "ACCESSIBILITY", "BEST_PRACTICES")
 MAX_LCP_MS, MAX_CLS = 60_000, 5  # beyond these Lighthouse measured its own trouble (One Bite: 173.7 s)
 
 
-async def run(client: httpx.AsyncClient, url: str, api_key: str = "") -> dict:
+def month_key() -> str:
+    return f"pagespeed_requests_{datetime.now(IST):%Y-%m}"
+
+
+def count_request(con) -> None:
+    """One more PageSpeed API call this month (shown on the Health page)."""
+    con.execute("insert into meta (key, value) values (?, '1') on conflict(key) do update set value = cast(value as integer) + 1",
+                (month_key(),))
+    con.commit()
+
+
+async def run(client: httpx.AsyncClient, url: str, api_key: str = "", con=None) -> dict:
     params = [("url", url), ("strategy", "mobile"), *(("category", c) for c in CATEGORIES)]
     if api_key:
         params.append(("key", api_key))
     for attempt in range(3):
+        if con is not None:
+            count_request(con)  # every call counts, retries too
         try:
             resp = await client.get(PSI, params=params, timeout=120)
         except httpx.HTTPError as e:

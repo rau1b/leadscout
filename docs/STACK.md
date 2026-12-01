@@ -63,6 +63,19 @@ A link is judged by where it lands: a short link that ends on Google search, a b
 
 The total is their weighted mean (`[scoring.weights]`, defaults in `config.py`) and goes into `leads.score`, so `min_score`, pitch selection and the Leads list work as before. The four parts, the reasons and the weights version go into `scores`, one row per business. A lead with Need 0 is excluded ("Nothing measured to fix"). Google's numbers are never stored, only reasons like "Well reviewed on Google".
 
+## Health page
+
+`/health` (`web/health.py`) shows whether the outreach inbox is safe to keep using. It's read-only and makes no network calls on load.
+- Gmail login age, counted from `data/gmail_login.stamp`, which only `leadscout gmail-login` writes (the token file is rewritten by every hourly refresh). It turns amber at 5 days and red at 7.
+- Sending: the warm-up week, today's sends against the cap, and whether the IST window is open.
+- Bounce rate over the last 40 first emails (not judged under 10), and stuck sends.
+- Opt-outs this week by source, counted from `opted_out` events (reason only, no addresses), and replies this week with how many are unlabelled.
+- Domain checks: Gmail handles SPF, DKIM and DMARC for gmail.com. Any other domain gets a "Check now" button (dnspython; the result is cached in `meta`) and a weekly Postmaster Tools reminder.
+- Usage: Places and PageSpeed requests this month (`pagespeed_requests_YYYY-MM`, one per API call), and WhatsApp chats today.
+- The Phase 3 gate as ticks.
+
+A red dot on the Health nav link means the login is expired or due today, bounces have paused sending, or a send is stuck. A laptop that has never sent and has no login gets no dot.
+
 ## Reply sorting
 
 Every reply gets one label: interested, question, not now, opt-out, bounce or auto-reply (`reply_labels`, set in `mailer/reply_labels.py`).

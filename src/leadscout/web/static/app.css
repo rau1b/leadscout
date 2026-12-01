@@ -368,3 +368,11 @@ input[type=email], input[type=tel], input[type=url], input[type=number], input[t
 .scores .meter { height: 6px; background: var(--linen); border-radius: 3px; overflow: hidden; margin: 2px 0 4px; }
 .scores .meter span { display: block; height: 100%; background: var(--wine); }
 .scores .why { font-size: 15px; }
+
+/* Health page: green, amber, red always come with words, never colour alone */
+.health { margin-bottom: var(--s5); }
+.hl-green { color: var(--green); }
+.hl-amber { color: #8A5300; }
+.hl-red { color: var(--danger); }
+.gate { list-style: none; padding: 0; }
+.nav-dot { display: inline-block; width: .5em; height: .5em; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--linen); vertical-align: middle; }
