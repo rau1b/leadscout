@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}WhatsApp · LeadScout{% endblock %}
+{% macro row(r, section) %}
+<tr>
+  <td class="n"><a href="/leads/{{ r.id }}">{{ r.name }}</a></td>
+  <td class="hide-sm em">{{ r.text }}</td>
+  <td>
+    <div class="bar">
+      <form method="post" action="/leads/{{ r.id }}/whatsapp" target="_blank">
+        <input type="hidden" name="queue" value="1">
+        {% if section != 'said_yes' and capped %}
+        <button class="btn small" disabled aria-describedby="cap-note">Open chat</button>
+        {% else %}
+        <button class="btn small">Open chat</button>
+        {% endif %}
+      </form>
+      <form method="post" action="/whatsapp/{{ r.id }}/no" data-confirm="Never contact {{ r.name }} again?">
+        <button class="btn danger small">They said no</button>
+      </form>
+    </div>
+  </td>
+</tr>
+{% endmacro %}
+{% macro table(rows, section) %}
+<div class="tablewrap"><table>
+  <thead><tr><th>Business</th><th class="hide-sm">Message you'll start with (edit it in WhatsApp)</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}{{ row(r, section) }}{% endfor %}</tbody>
+</table></div>
+{% endmacro %}
+{% block main %}
+<div class="head">
+  <h1>WhatsApp</h1>
+  <span class="meta">{{ wa_done }} of {{ wa_cap }} new chats today. You write and send every message yourself; LeadScout only opens the chat.</span>
+</div>
+{% if msg %}<p class="note" role="status">{{ msg }}</p>{% endif %}
+{% if capped %}<p class="note" id="cap-note" role="status">Today's limit of {{ wa_cap }} new chats is reached, so "Met in person" and "Cold" wait until tomorrow. People who said yes can still be messaged.</p>{% endif %}
+
+<section>
+  <h2>Said yes</h2>
+  <p class="hint">They replied or were interested when you visited. WhatsApp is a normal channel now, and these don't count towards the daily limit.</p>
+  {% if rows.said_yes %}{{ table(rows.said_yes, 'said_yes') }}{% else %}<p class="empty">No one yet.</p>{% endif %}
+</section>
+
+<section>
+  <h2>Met in person</h2>
+  <p class="hint">You visited and haven't messaged them yet. Send what you promised.</p>
+  {% if rows.met %}{{ table(rows.met, 'met') }}{% else %}<p class="empty">No one yet.</p>{% endif %}
+</section>
+
+<section>
+  <details>
+    <summary><h2>Cold ({{ rows.cold|length }}, risky)</h2></summary>
+    <p class="note">Meta's WhatsApp rules require their permission before you message someone, and a cold first message breaks that however polite it is. Every block or report lowers your number's standing, and enough of them get it restricted or banned. Use a separate WhatsApp Business number, one personal message each, and stop at the first "no".</p>
+    {% if rows.cold %}{{ table(rows.cold, 'cold') }}{% else %}<p class="empty">No drafted pitches with a WhatsApp message.</p>{% endif %}
+  </details>
+</section>
+{% endblock %}

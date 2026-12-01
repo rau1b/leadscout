@@ -6,7 +6,9 @@ from datetime import date, datetime, timedelta
 
 from leadscout.compliance import in_window, is_opted_out, is_suppressed, opt_out, suppress
 from leadscout.config import IST
-from leadscout.db import get_meta, now, set_meta
+from leadscout.db import get_meta, log_event, now, set_meta
+from leadscout.mailer import reply_labels
+from leadscout.outreach import unsubscribe
 from leadscout.pitch import templates
 
 
@@ -101,6 +103,9 @@ def send_one(con, cfg, gmail, item: dict, dry_run: bool = False) -> str:
             kw = {"thread_id": item["thread_id"], "in_reply_to": ref, "unsubscribe": s["email"]}
         else:
             args, kw = (item["email"], item["subject"], item["body"], sender), {"unsubscribe": s["email"]}
+        if url := unsubscribe.link(con, cfg, item["business_id"]):  # only when this laptop syncs the preview host
+            args = (args[0], args[1], unsubscribe.with_link(args[2], url), args[3])
+            kw["unsubscribe_url"] = url
     except Exception:
         release()  # failed before anything went to Gmail
         raise
@@ -146,10 +151,13 @@ def stuck_claims(con) -> list[dict]:
     for r in con.execute("select key, value from meta where key like 'sending:%'").fetchall():
         bid, kind, n = r["key"][len("sending:"):].rsplit(":", 2)
         n = int(n)
+        # email rows only: a WhatsApp 'first' row must not hide a stuck email send
         if kind == "first":
-            recorded = con.execute("select 1 from outreach where business_id = ? and kind = 'first'", (bid,)).fetchone()
+            recorded = con.execute("select 1 from outreach where business_id = ? and channel = 'email' and kind = 'first'", (bid,)).fetchone()
         else:
-            recorded = con.execute("select count(*) from outreach where business_id = ? and kind = 'followup'", (bid,)).fetchone()[0] > n
+            recorded = con.execute(
+                "select count(*) from outreach where business_id = ? and channel = 'email' and kind = 'followup'", (bid,)
+            ).fetchone()[0] > n
         if recorded or datetime.fromisoformat(r["value"]) > cutoff:
             continue
         lead = con.execute("select b.name, l.email from leads l join businesses b on b.id = l.business_id where l.business_id = ?", (bid,)).fetchone()
@@ -183,7 +191,7 @@ def resolve_stuck(con, gmail) -> dict:
 
 def check_replies(con, cfg, gmail) -> dict:
     """Save new replies and update lead status. Ongoing conversations are checked too, so later replies show up."""
-    counts = {"replied": 0, "opted_out": 0, "bounced": 0}
+    counts = {"replied": 0, "opted_out": 0, "bounced": 0, "auto_reply": 0}
     rows = con.execute(
         """select l.business_id, l.email, l.status, o.thread_id, b.phone from leads l
            join businesses b on b.id = l.business_id
@@ -200,6 +208,9 @@ def check_replies(con, cfg, gmail) -> dict:
             if not cur.rowcount:
                 continue  # already saved
             counts[m["kind"]] += 1
+            reply_labels.label_by_rule(con, m["id"], r["business_id"], m["kind"], m["body"])
+            if m["kind"] == "auto_reply":
+                continue  # an out-of-office: the lead stays as it is, so its one follow-up still goes out
             if r["status"] == "won":
                 continue  # a paying customer: never auto-opt-out; the saved reply shows it, you decide
             # A first answer moves the lead on; a later "no" always wins. Meeting and proposal (Show & close, C6) only
@@ -210,6 +221,8 @@ def check_replies(con, cfg, gmail) -> dict:
                 suppress(con, r["email"], m["kind"])
             if m["kind"] == "opted_out" and r["phone"]:
                 suppress(con, r["phone"], "opted_out")  # a "no" covers WhatsApp too; a bounce is only about the address
+            if m["kind"] == "opted_out":
+                log_event(con, "opted_out", r["business_id"], reason="reply")  # C7: no address
     # The List-Unsubscribe button sends a fresh email, not a reply in the thread.
     # Only mail since the last good check, so each pass doesn't re-read 30 days of it. If Gmail can't be asked,
     # the marker stays put and the next check covers the gap.
@@ -220,6 +233,7 @@ def check_replies(con, cfg, gmail) -> dict:
     for addr in found or ():
         if not is_opted_out(con, addr):  # a bounced address that unsubscribes becomes an opt-out
             opt_out(con, addr, "unsubscribe button")
+            log_event(con, "opted_out", None, reason="unsubscribe button")  # C7: the reason only, never the address
             counts["opted_out"] += 1
     if found is not None:
         set_meta(con, "unsubscribe_checked_at", asked_at)

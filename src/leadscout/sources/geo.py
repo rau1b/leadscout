@@ -1,5 +1,9 @@
 """Turn an area name like 'Kukatpally, Hyderabad' into a bounding box (free, via OpenStreetMap Nominatim)."""
 
+import json
+import threading
+import time
+
 import httpx
 
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
@@ -54,3 +58,33 @@ def neighbourhood_bbox(name: str, city: str, lat: float, lon: float, span_deg: f
     if not hits:
         raise ValueError(f"Couldn't find '{name}' near {city}. Check the spelling, or leave the neighbourhood empty to search the city centre.")
     return bbox_around(float(hits[0]["lat"]), float(hits[0]["lon"]), span_deg)
+
+
+_last_call = [0.0]
+_lock = threading.Lock()
+
+
+def geocode(con, query: str) -> tuple[float, float] | None:
+    """(lat, lon) for an address or place in India, or None if Nominatim can't find it. Each query is looked up
+    once and cached in the meta table; calls are spaced at least a second apart (Nominatim's usage policy)."""
+    from leadscout.db import get_meta, set_meta
+
+    key = "geocode:" + " ".join(query.lower().split())
+    cached = get_meta(con, key)
+    if cached is not None:
+        hit = json.loads(cached)
+        return tuple(hit) if hit else None
+    with _lock:
+        wait = 1.0 - (time.monotonic() - _last_call[0])
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            resp = httpx.get(NOMINATIM, params={"q": query, "format": "json", "limit": 1, "countrycodes": "in"},
+                             headers=HEADERS, timeout=20)
+        finally:
+            _last_call[0] = time.monotonic()
+    resp.raise_for_status()
+    hits = resp.json()
+    hit = [float(hits[0]["lat"]), float(hits[0]["lon"])] if hits else None
+    set_meta(con, key, json.dumps(hit))  # "not found" is cached too, so a typo isn't asked about again
+    return tuple(hit) if hit else None

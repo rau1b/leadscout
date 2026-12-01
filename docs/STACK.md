@@ -63,6 +63,45 @@ A link is judged by where it lands: a short link that ends on Google search, a b
 
 The total is their weighted mean (`[scoring.weights]`, defaults in `config.py`) and goes into `leads.score`, so `min_score`, pitch selection and the Leads list work as before. The four parts, the reasons and the weights version go into `scores`, one row per business. A lead with Need 0 is excluded ("Nothing measured to fix"). Google's numbers are never stored, only reasons like "Well reviewed on Google".
 
+## Health page
+
+`/health` (`web/health.py`) shows whether the outreach inbox is safe to keep using. It's read-only and makes no network calls on load.
+- Gmail login age, counted from `data/gmail_login.stamp`, which only `leadscout gmail-login` writes (the token file is rewritten by every hourly refresh). It turns amber at 5 days and red at 7.
+- Sending: the warm-up week, today's sends against the cap, and whether the IST window is open.
+- Bounce rate over the last 40 first emails (not judged under 10), and stuck sends.
+- Opt-outs this week by source, counted from `opted_out` events (reason only, no addresses), and replies this week with how many are unlabelled.
+- Domain checks: Gmail handles SPF, DKIM and DMARC for gmail.com. Any other domain gets a "Check now" button (dnspython; the result is cached in `meta`) and a weekly Postmaster Tools reminder.
+- Usage: Places and PageSpeed requests this month (`pagespeed_requests_YYYY-MM`, one per API call), and WhatsApp chats today.
+- The Phase 3 gate as ticks.
+
+A red dot on the Health nav link means the login is expired or due today, bounces have paused sending, or a send is stuck. A laptop that has never sent and has no login gets no dot.
+
+## Reply sorting
+
+Every reply gets one label: interested, question, not now, opt-out, bounce or auto-reply (`reply_labels`, set in `mailer/reply_labels.py`).
+- **Rules** label new replies as they arrive. Opt-outs and bounces are applied automatically, as before. Auto-replies (from the `Auto-Submitted`, `X-Autoreply`, `X-Autorespond` and `Precedence` headers, or a subject such as "Automatic reply" or "Out of office") are stored as kind `auto_reply`: the lead stays contacted, so its one follow-up still goes out, and they add no Intent and never reach WhatsApp "Said yes".
+- **Claude Code** suggests labels for the rest, with no API: `leadscout replies export`, then `/sort-replies`, then `leadscout replies import` (which deletes both files). A Claude label changes nothing; its opt-out suggestions wait for your Confirm.
+- **You** confirm or change any label on the Replies page, and your choice always wins. Opt-out opts the business out for good (it can't be undone there); bounce suppresses the address; auto-reply puts a replied lead back to contacted.
+
+## WhatsApp queue
+
+The WhatsApp page (`web/whatsapp.py`) lists who to message by hand, only mobile numbers that aren't opted out and aren't in rau1b's stages. It has three lists:
+- **Said yes:** they replied, or were interested at a visit. This doesn't count towards the daily limit.
+- **Met in person:** a visit marked visited, no chat yet. The message names the top finding from their report.
+- **Cold (risky):** collapsed behind Meta's opt-in warning. The message is the drafted pitch's WhatsApp text.
+
+"Open chat" goes through the lead's existing WhatsApp route: it counts the new chat against `whatsapp_daily_cap` (not for "Said yes"), logs `whatsapp_opened` (section only) and opens a `wa.me` link with the text prefilled. "They said no" opts the lead out for good. Nothing is ever sent automatically.
+
+## Visit planner
+
+The Visits page (`web/visits.py`) plans a day on foot. Pick an area or locality and a date to list up to 12 of the best leads not visited yet (new or drafted, Need above 0, not opted out). Leads with no email come first, since a visit is their only channel. Plan them, then order the walk by nearest neighbour from a lead you pick or an address (looked up once with Nominatim and cached in `meta`), with the km between stops. "Print day" gives a route sheet (name, address, phone, a Google Maps link) followed by each lead's audit report, each on its own A4 page. Afterwards, mark each stop:
+- visited or not interested: the lead becomes contacted;
+- interested: replied, so it reaches rau1b's pipeline;
+- not there: no change, and it can be planned again;
+- asked not to be contacted: opted out, email and phone.
+
+A lead in meeting, proposal, won or lost never moves. Each mark logs `visit_logged` with the outcome word only.
+
 ## Printable audit report
 
 The lead page's "Print report" link opens `/leads/<id>/report` (`web/report.py`): one A4 page to hand over on a visit, made only from stored facts. It shows up to 5 of the most severe findings in plain words with their measured values, the "before" screenshot (C2) when there is one, a locality line ("7 of 10 dentists in Panaji that we checked have a working website", only when at least 5 were checked, never naming anyone), how and when it was measured, your [sender] details, and a QR code to the lead's live demo (C1) or your portfolio. The page is self-contained (fonts, screenshot and QR inline): use the browser's Print, then Save as PDF. Leads who opted out get no report.
@@ -99,6 +138,8 @@ How it works: after each area search is scored, leads at or above the minimum sc
 - One follow-up after 4 days, in the same Gmail thread.
 - Pauses itself if more than 5% of the last 40 first emails bounced.
 - Every send checks the hashed opt-out list first.
+
+Every email carries a `List-Unsubscribe` mailto. Web unsubscribe links (`<[preview] base_url>/u/<token>`, with RFC 8058 one-click, and the same link on the email's opt-out line) go out only from the laptop that runs `leadscout demos sync`: `[preview] base_url` is set and `PREVIEW_SYNC_SECRET` is in its `.env`. Tokens live in the sending laptop's database (`unsubscribe_tokens`, contract C4), so only that laptop can turn a click back into an opt-out. Anywhere else, emails carry the mailto only.
 
 ## Database migrations
 

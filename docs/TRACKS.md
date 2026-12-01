@@ -20,7 +20,7 @@ Change these only in small, separate PRs, and say what you changed in the PR des
 - `src/leadscout/web/templates/base.html`: the nav (one link per area)
 - `config.example.toml`: one `[section]` per track
 - `CLAUDE.md`
-- Also shared today: `cli.py` (each track adds its own commands) and `web/extras.py` (replies and deals). Move these into a track's own files when that track next changes them.
+- Also shared today: `cli.py` (each track adds its own commands) and `web/extras.py` (sending and deals; replies moved to Find & qualify's `web/replies.py`). Move these into a track's own files when that track next changes them.
 
 ## Rules (summary)
 

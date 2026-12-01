@@ -2,11 +2,18 @@
 
 import csv
 import shutil
+import sys
 from pathlib import Path
 
 import typer
 
 from leadscout import config, db
+
+if sys.platform == "win32":
+    # Git Bash pipes our output and Python would write cp1252, so "©" and names like "Café" arrived garbled.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 app = typer.Typer(help="Find, audit and pitch Indian local businesses with weak or missing websites.", no_args_is_help=True)
 
@@ -217,6 +224,34 @@ def check_replies():
 
     cfg, con = _ctx()
     typer.echo(sender.check_replies(con, cfg, _gmail()))
+
+
+replies_app = typer.Typer(help="Sort replies with Claude Code (no API): export, run /sort-replies, import.", no_args_is_help=True)
+app.add_typer(replies_app, name="replies")
+
+
+@replies_app.command("export")
+def replies_export():
+    """Write the unlabelled replies to data/replies_to_sort.json for /sort-replies."""
+    from leadscout.mailer import reply_labels
+
+    _, con = _ctx()
+    n = reply_labels.export(con)
+    typer.echo(f"Wrote {n} unlabelled replies to {reply_labels.export_path()}." + (" Now run /sort-replies in Claude Code." if n else ""))
+
+
+@replies_app.command("import")
+def replies_import():
+    """Store /sort-replies' suggestions (data/replies_sorted.json) as Claude's labels, then delete both files."""
+    from leadscout.mailer import reply_labels
+
+    _, con = _ctx()
+    try:
+        c = reply_labels.import_sorted(con)
+    except FileNotFoundError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"Stored {c['stored']} suggestions, skipped {c['skipped']}. Confirm or change them on the Replies page.")
 
 
 @app.command()

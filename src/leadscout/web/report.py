@@ -146,9 +146,13 @@ def facts(con, business_id: str) -> dict:
 tpl.env.globals["report_allowed"] = lambda business_id: not lead_is_suppressed(db.connect(), business_id)
 
 
+def sheet(con, business_id: str) -> dict:
+    """Everything _report_sheet.html needs for one lead, QR drawing included. 404 as facts()."""
+    f = facts(con, business_id)
+    qr = f["qr"]
+    return {**f, "qr_svg": qr_svg(qr[0]) if qr else None, "qr_label": qr[1] if qr else None}
+
+
 @app.get("/leads/{lead_id}/report", response_class=HTMLResponse)
 def report(request: Request, lead_id: str):
-    f = facts(db.connect(), lead_id)
-    qr = f["qr"]
-    return tpl.TemplateResponse(request, "report.html", {**f, "qr_svg": qr_svg(qr[0]) if qr else None, "qr_label": qr[1] if qr else None,
-                                                        "fonts": fonts()})
+    return tpl.TemplateResponse(request, "report.html", {**sheet(db.connect(), lead_id), "fonts": fonts()})

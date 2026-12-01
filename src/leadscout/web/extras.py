@@ -1,4 +1,4 @@
-"""Dashboard routes for replies, deals and hiding wrong-category leads."""
+"""Dashboard routes for sending, deals and hiding wrong-category leads. Replies are in replies.py."""
 
 from urllib.parse import quote
 
@@ -10,27 +10,6 @@ from leadscout.compliance import lead_is_suppressed
 from leadscout.db import now
 from leadscout.web.app import app, ctx, lead_row, sending_ctx, tpl
 
-# ---- Replies -------------------------------------------------------------------------------
-
-REPLY_SQL = """
-select b.id, b.name, b.category, b.area, l.status, l.email, l.score,
-       r.body as last_body, r.received_at as last_at, r.kind as last_kind,
-       (select count(*) from replies where business_id = b.id) as n_replies,
-       (select max(sent_at) from outreach where business_id = b.id and kind = 'reply') as answered_at
-from leads l join businesses b on b.id = l.business_id
-join replies r on r.gmail_id = (select gmail_id from replies where business_id = b.id order by received_at desc limit 1)
-"""
-
-
-@app.get("/replies", response_class=HTMLResponse)
-def replies_page(request: Request, msg: str = ""):
-    con = db.connect()
-    rows = con.execute(REPLY_SQL + " where r.kind = 'replied' or l.status in ('replied', 'meeting', 'proposal', 'won') order by r.received_at desc").fetchall()
-    return tpl.TemplateResponse(
-        request, "replies.html", ctx(request, nav="replies", rows=rows, msg=msg, last_check=db.get_meta(con, "last_inbox_check"))
-    )
-
-
 def _gmail():
     from leadscout.mailer.gmail import Gmail
 
@@ -38,41 +17,6 @@ def _gmail():
         return Gmail()
     except RuntimeError as e:
         raise ValueError(str(e)) from e  # not logged in, or the login expired: the message says what to run
-
-
-@app.post("/replies/check")
-def check_inbox():
-    from leadscout.mailer.sender import check_replies
-
-    con = db.connect()
-    try:
-        counts = check_replies(con, config.load(), _gmail())
-    except ValueError as e:
-        return RedirectResponse(f"/replies?msg={quote(str(e))}", status_code=303)
-    db.set_meta(con, "last_inbox_check", now())
-    found = ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in counts.items() if n) or "no new replies"
-    return RedirectResponse(f"/replies?msg={quote('Inbox checked: ' + found + '.')}", status_code=303)
-
-
-@app.post("/leads/{lead_id}/reply")
-def send_reply_route(lead_id: str, body: str = Form(...)):
-    from leadscout.mailer.sender import send_reply
-    from leadscout.pitch.quick_replies import unfilled
-
-    con = db.connect()
-    cfg = config.load()
-    missing = unfilled(body)
-    problem = config.sender_problem(cfg)
-    if problem:
-        return RedirectResponse(f"/leads/{lead_id}?msg={quote(problem)}#reply", status_code=303)
-    if missing:
-        msg = "Fill in " + ", ".join(missing) + " before sending."
-        return RedirectResponse(f"/leads/{lead_id}?msg={quote(msg)}#reply", status_code=303)
-    try:
-        send_reply(con, cfg, _gmail(), lead_id, body.strip())
-    except ValueError as e:
-        return RedirectResponse(f"/leads/{lead_id}?msg={quote(str(e))}#reply", status_code=303)
-    return RedirectResponse(f"/leads/{lead_id}?saved=replied#reply", status_code=303)
 
 
 # ---- Sending from the dashboard ------------------------------------------------------------
