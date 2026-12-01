@@ -52,7 +52,7 @@ def parse(data: dict) -> dict:
         if p75("CUMULATIVE_LAYOUT_SHIFT_SCORE") is not None:
             cls = p75("CUMULATIVE_LAYOUT_SHIFT_SCORE") / 100  # field CLS comes as a whole number: 10 = 0.10
     # Impossible timings are a broken run, not a slow site: not measured. The scores are kept.
-    if lh.get("runtimeError"):
+    if (lh.get("runtimeError") or {}).get("code") not in (None, "", "NO_ERROR"):  # some runs report {"code": "NO_ERROR"}
         lcp = tbt = cls = inp = None
     if lcp is not None and lcp > MAX_LCP_MS:
         lcp = None

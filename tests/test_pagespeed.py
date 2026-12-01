@@ -40,3 +40,9 @@ def test_a_runtime_error_means_no_timings_but_the_score_stays():
     p = pagespeed.parse(_psi(runtime_error={"code": "NO_FCP", "message": "The page did not paint any content."}))
     assert (p["lcp_s"], p["cls"], p["tbt_ms"], p["inp_ms"]) == (None, None, None, None)
     assert p["perf_score"] == 26 and _codes(p) == {"slow_mobile_score": "26"}
+
+
+def test_a_no_error_runtime_error_keeps_its_timings():
+    p = pagespeed.parse(_psi(runtime_error={"code": "NO_ERROR"}))
+    assert (p["perf_score"], p["lcp_s"], p["cls"], p["tbt_ms"]) == (26, 7.8, 0.25, 900)
+    assert _codes(p) == {"slow_mobile_score": "26", "slow_mobile_load": "7.8"}
