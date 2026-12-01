@@ -6,6 +6,7 @@ import httpx
 
 PSI = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
 CATEGORIES = ("PERFORMANCE", "SEO", "ACCESSIBILITY", "BEST_PRACTICES")
+MAX_LCP_MS, MAX_CLS = 60_000, 5  # beyond these Lighthouse measured its own trouble (One Bite: 173.7 s)
 
 
 async def run(client: httpx.AsyncClient, url: str, api_key: str = "") -> dict:
@@ -50,6 +51,13 @@ def parse(data: dict) -> dict:
         lcp, inp = p75("LARGEST_CONTENTFUL_PAINT_MS") or lcp, p75("INTERACTION_TO_NEXT_PAINT")
         if p75("CUMULATIVE_LAYOUT_SHIFT_SCORE") is not None:
             cls = p75("CUMULATIVE_LAYOUT_SHIFT_SCORE") / 100  # field CLS comes as a whole number: 10 = 0.10
+    # Impossible timings are a broken run, not a slow site: not measured. The scores are kept.
+    if (lh.get("runtimeError") or {}).get("code") not in (None, "", "NO_ERROR"):  # some runs report {"code": "NO_ERROR"}
+        lcp = tbt = cls = inp = None
+    if lcp is not None and lcp > MAX_LCP_MS:
+        lcp = None
+    if cls is not None and cls > MAX_CLS:
+        cls = None
     return {
         "perf_score": score("performance"),
         "seo_score": score("seo"),
