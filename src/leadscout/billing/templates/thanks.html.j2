@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+{% include "_head.html.j2" %}
+<title>Thank you</title>
+</head>
+<body>
+<main>
+  <p class="from">From {{ us.studio }}</p>
+  <h1>Thank you, {{ business }}</h1>
+  <section class="card contact">
+    <p>We've got your go-ahead for {{ package.name }}. {{ us.studio }} will contact you to agree the next steps.</p>
+    {% if us.phone or us.email %}
+    <p class="muted">If you'd like to talk sooner:</p>
+    <p>{% if us.phone %}<a href="{{ us.tel }}">{{ us.phone }}</a>{% endif %}{% if us.email %}<a href="mailto:{{ us.email }}">{{ us.email }}</a>{% endif %}</p>
+    {% endif %}
+  </section>
+</main>
+</body>
+</html>

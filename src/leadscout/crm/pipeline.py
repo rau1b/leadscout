@@ -19,7 +19,7 @@ class MoveRefused(ValueError):
     """The move isn't allowed; the message says why in plain words."""
 
 
-def _blocked(con, business_id: str) -> bool:
+def blocked(con, business_id: str) -> bool:
     """Opted out, bounced, or the email or phone is suppressed (a bounce counts here too)."""
     r = con.execute(
         "select l.status, l.email, b.phone from leads l join businesses b on b.id = l.business_id where l.business_id = ?", (business_id,)
@@ -39,7 +39,7 @@ def move(con, business_id: str, to: str, actor: str = "dashboard") -> str:
     if row is None:
         raise MoveRefused("No such lead.")
     old = row["status"]
-    if _blocked(con, business_id):
+    if blocked(con, business_id):
         raise MoveRefused("This lead opted out or bounced, so it stays where it is.")
     if old not in MOVABLE:
         raise MoveRefused(f"Only leads in Replied, Meeting or Proposal can move; this one is {old.replace('_', ' ')}.")
@@ -54,6 +54,8 @@ def move(con, business_id: str, to: str, actor: str = "dashboard") -> str:
     if cur.rowcount != 1:
         con.rollback()
         raise MoveRefused("This lead changed while you were moving it. Reload and try again.")
+    if to == "won":  # the deal keeps the day it was won too, for the revenue report (billing/deals.py)
+        con.execute("update deals set won_at = coalesce(won_at, ?) where business_id = ?", (stamp, business_id))
     db.log_event(con, "stage_changed", business_id, actor=actor, **{"from": old, "to": to})
     con.commit()
     return old

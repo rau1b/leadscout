@@ -170,13 +170,13 @@ Restore first saves the current database as `...-pre-restore.db`, so you can und
 
 ## Preview host (demo pages online)
 
-Demo pages go online on a free Cloudflare Worker, on a subdomain of your studio domain such as `demo.yourstudio.in`. The Worker serves only the static demo pages and stores no lead data. A view is a demo's slug and a time; an unsubscribe is a token and a time. It keeps no IP addresses and sets no cookies. The code is in `preview/` (`src/index.js`, tests in `test/`).
+Demo pages and proposals go online on a free Cloudflare Worker, on a subdomain of your studio domain such as `demo.yourstudio.in`. The Worker serves only static pages and stores no lead data. A view or a proposal accept is a slug and a time; an unsubscribe is a token and a time. It keeps no IP addresses and sets no cookies. The code is in `preview/` (`src/index.js`, tests in `test/`).
 
 | Command | What it does |
 |---|---|
 | `leadscout demo <id>` | builds the page locally in `data/demos/<slug>/` |
-| `leadscout demos publish` | deploys every live demo, sets its link (`demos.url`) and takes expired, opted-out or forgotten ones down |
-| `leadscout demos sync` | pulls views and unsubscribes back (the dashboard also runs it every hour, and the Demos page has a Sync now button) |
+| `leadscout demos publish` | deploys every live demo and proposal, sets each demo's link (`demos.url`) and takes expired, opted-out or forgotten ones down |
+| `leadscout demos sync` | pulls views, unsubscribes and proposal accepts back (the dashboard also runs it every hour, and the Demos page has a Sync now button) |
 | `leadscout demos secret` | prints a new random sync secret |
 
 Each deploy replaces the whole site, and preview URLs are switched off, so a page that comes down can't be reached at an older address. Never use `wrangler rollback`: it would bring taken-down pages back. To fix a mistake, rebuild or delete the demo and publish again.
@@ -211,6 +211,15 @@ You need Node.js (LTS, from nodejs.org) for wrangler, Cloudflare's deploy tool. 
 - Each route has a per-minute limit inside the Worker. For a firmer limit, add one free *rate limiting rule* under *Security → WAF* for `demo.yourstudio.in/u/*` and `/v/*`.
 - Unsubscribes from the host wait in LeadScout (the Demos page says how many) until the Find & qualify side has `outreach.unsubscribe.resolve()` (contract C4). Then they're applied on the next sync.
 - If you rotate `PREVIEW_SYNC_SECRET`, publish again so the Worker gets the new one.
+
+### Proposals
+
+Add your packages on *Deals → Packages* first. Then, on a lead in Replied, Meeting or Proposal, choose a package, a price (blank means the package price) and how long it takes, and press *Publish proposal*. LeadScout writes the page to `data/proposals/<slug>/`, deploys, and only if that worked marks the deal as sent, logs `proposal_sent` and moves the lead to Proposal. Send the link yourself; LeadScout never sends it.
+
+- The page is at `<base_url>/p/<slug>/`: noindex, an unguessable slug, gone after 30 days. It shows the package, the price, the timeline, the demo link when one is online, an Accept button and your contact.
+- *Accept* stores the slug and a time on the Worker and shows a thank-you page with your contact. The next sync marks the deal accepted, logs `proposal_accepted` and moves the lead to Won. If the lead is Lost or opted out meanwhile, it stays where it is, and its lead page still shows *Proposal accepted* so you can follow up by hand. The same goes for an accept that arrives after the 30 days (a page stays up until the next publish): it's recorded, but you check the price still stands and move the lead to Won yourself.
+- Sending a new proposal replaces the old page; the old link stops working. A failed deploy changes nothing.
+- Every publish (from the Demos page too) re-adds each live proposal, so publishing demos never takes proposals down.
 
 ## Layout
 

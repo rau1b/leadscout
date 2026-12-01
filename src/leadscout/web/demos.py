@@ -38,7 +38,8 @@ def demos_publish():
         n = preview.publish(db.connect(), config.load(), actor="dashboard")
     except preview.PreviewError as e:
         return _back(error=str(e))
-    return _back(done=f"Published: {n['live']} demo(s) online, {n['expired']} expired and taken down, {n['blocked']} left out (opted out).")
+    return _back(done=f"Published: {n['live']} demo(s) online, {n['expired']} expired and taken down, {n['blocked']} left out (opted out); "
+                      f"{n.get('proposals', 0)} proposal(s) online.")
 
 
 @app.post("/demos/sync")
@@ -48,4 +49,5 @@ def demos_sync():
     except preview.PreviewError as e:
         return _back(error=str(e))
     queued = f" {n['queued']} unsubscribe(s) are waiting for the unsubscribe code (contract C4)." if n["queued"] else ""
-    return _back(done=f"Synced: {n['views']} new view(s), {n['opted_out']} unsubscribe(s) applied.{queued}")
+    accepted = f" {n['accepted']} proposal(s) accepted; see the Pipeline." if n.get("accepted") else ""
+    return _back(done=f"Synced: {n['views']} new view(s), {n['opted_out']} unsubscribe(s) applied.{queued}{accepted}")

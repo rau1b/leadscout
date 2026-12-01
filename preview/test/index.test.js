@@ -150,3 +150,54 @@ describe("rate limits", () => {
     expect((await post(`/u/${TOKEN}`, "", { "cf-connecting-ip": "198.51.100.7" }, T0 + 61_000)).status).toBe(200); // next minute
   });
 });
+
+describe("proposal accept", () => {
+  const PSLUG = "PrOpOsAlSlUg_1234-abcd";
+  beforeEach(() => {
+    env.ASSETS = fakeAssets([SLUG, `p/${PSLUG}`, `p/${PSLUG}/thanks`]);
+  });
+
+  it("serves the proposal page itself as a static page with noindex", async () => {
+    const res = await get(`/p/${PSLUG}/`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  });
+
+  it("records slug and time only, once, and sends the browser to the thank-you page", async () => {
+    const res = await post(`/p/${PSLUG}/accept`, "", { "cf-connecting-ip": "203.0.113.9", cookie: "a=b" });
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(`/p/${PSLUG}/thanks/`);
+    expect(res.headers.get("set-cookie")).toBeNull();
+    await post(`/p/${PSLUG}/accept`, "", {}, T0 + 5000); // a second tap
+    expect([...env.EVENTS.data.keys()]).toEqual([`accept:${PSLUG}`]);
+    const stored = JSON.stringify([...env.EVENTS.data.values()]);
+    expect(stored).not.toContain("203.0.113.9");
+    expect(stored).not.toContain("a=b");
+    expect((await get(`/p/${PSLUG}/thanks/`)).status).toBe(200);
+  });
+
+  it("refuses unknown, expired or malformed proposals without storing anything", async () => {
+    expect((await post("/p/UnknownSlugUnknownSlug1/accept", "")).status).toBe(404);
+    expect((await post("/p/bad!/accept", "")).status).toBe(404);
+    expect(env.EVENTS.data.size).toBe(0);
+  });
+
+  it("only takes POST", async () => {
+    expect((await get(`/p/${PSLUG}/accept`)).status).toBe(405);
+    expect(env.EVENTS.data.size).toBe(0);
+  });
+
+  it("is handed over by sync and cleared by ack", async () => {
+    await post(`/p/${PSLUG}/accept`, "");
+    const data = await (await get("/api/sync", auth)).json();
+    expect(data.accepts).toEqual([{ key: `accept:${PSLUG}`, slug: PSLUG, at: "2026-11-26T10:00:00.000Z" }]);
+    expect(await (await post("/api/ack", JSON.stringify({ keys: [`accept:${PSLUG}`] }), auth)).json()).toEqual({ deleted: 1 });
+    expect((await (await get("/api/sync", auth)).json()).accepts).toEqual([]);
+  });
+
+  it("has its own rate limit", async () => {
+    let last;
+    for (let i = 0; i < 11; i++) last = await post(`/p/${PSLUG}/accept`, "", { "cf-connecting-ip": "198.51.100.1" });
+    expect(last.status).toBe(429);
+  });
+});

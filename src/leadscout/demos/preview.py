@@ -1,10 +1,12 @@
 """The preview host: publish demo pages to a Cloudflare Worker, and sync views and unsubscribes back.
 
-- `publish()` copies every live demo (not expired, business not suppressed) into a build folder and deploys it with wrangler.
-  Expired and forgotten demos are left out, so the deploy also takes them down (contract C8). It sets `demos.url` (C1).
-- `sync()` pulls views and unsubscribes from the host, stores them, acknowledges them, then applies them: views update
-  `demos.first_viewed_at` / `view_count`; unsubscribes go to Find & qualify's `outreach.unsubscribe.resolve()` and
-  `compliance.opt_out_business()` (C4, C5). Until those exist, unsubscribes wait in `preview_items`.
+- `publish()` copies every live demo (not expired, business not suppressed) and every live proposal (billing/proposals.py)
+  into a build folder and deploys it with wrangler. Expired and forgotten ones are left out, so the deploy also takes them
+  down (contract C8). It sets `demos.url` (C1).
+- `sync()` pulls views, unsubscribes and proposal accepts from the host, stores them, acknowledges them, then applies
+  them: views update `demos.first_viewed_at` / `view_count`; unsubscribes go to Find & qualify's
+  `outreach.unsubscribe.resolve()` and `compliance.opt_out_business()` (C4, C5), and wait in `preview_items` until those
+  exist; accepts go to `billing.proposals.apply_accept()` (the deal is accepted and the lead moves to Won).
 
 Settings: [preview] in config.toml (base_url, worker_name, account_id, kv_namespace_id). Secrets in .env only:
 CLOUDFLARE_API_TOKEN (publish) and PREVIEW_SYNC_SECRET (publish and sync). Setup steps: docs/STACK.md, "Preview host".
@@ -111,8 +113,9 @@ def _state(con) -> dict[str, list]:
     return out
 
 
-def build_site(con, live, site: Path) -> None:
-    """The folder wrangler uploads: one <slug>/index.html per live demo (with its view ping), a holding page and robots.txt."""
+def build_site(con, live, site: Path, proposals: list[str] = ()) -> None:
+    """The folder wrangler uploads: one <slug>/index.html per live demo (with its view ping), p/<slug>/ per live proposal
+    (its page and thank-you page), a holding page and robots.txt."""
     if site.exists():
         shutil.rmtree(site)
     site.mkdir(parents=True)
@@ -123,6 +126,11 @@ def build_site(con, live, site: Path) -> None:
         html = html.replace("</body>", PING.format(slug=r["slug"]) + "\n</body>", 1)
         (site / r["slug"]).mkdir()
         (site / r["slug"] / "index.html").write_text(html, encoding="utf-8")
+    if proposals:
+        from leadscout.billing import proposals as props
+
+        for slug in proposals:
+            shutil.copytree(props.folder(con) / slug, site / "p" / slug)
 
 
 def wrangler_config(s: dict, site: Path, config_dir: Path) -> dict:
@@ -146,8 +154,11 @@ def wrangler_config(s: dict, site: Path, config_dir: Path) -> dict:
     return cfg
 
 
-def publish(con, cfg, run=subprocess.run, actor: str = "cli") -> dict:
-    """Deploy every live demo and take down the rest. Returns counts. Raises PreviewError when it can't deploy."""
+def publish(con, cfg, run=subprocess.run, actor: str = "cli", include_proposal: str | None = None) -> dict:
+    """Deploy every live demo and proposal and take down the rest. Returns counts. Raises PreviewError when it can't deploy.
+    include_proposal: the proposal being sent right now (billing/proposals.py), which doesn't count as sent until this works."""
+    from leadscout.billing import proposals as props
+
     if p := publish_problem(cfg):
         raise PreviewError(p)
     s = settings(cfg)
@@ -156,7 +167,8 @@ def publish(con, cfg, run=subprocess.run, actor: str = "cli") -> dict:
     work = _work(con)
     site, config_dir = work / "site", work
     config_dir.mkdir(parents=True, exist_ok=True)
-    build_site(con, state["live"], site)
+    live_proposals = props.live(con, include=include_proposal)
+    build_site(con, state["live"], site, live_proposals)
     conf = config_dir / "wrangler.json"
     conf.write_text(json.dumps(wrangler_config(s, site, config_dir), indent=2), encoding="utf-8")
     env = os.environ | {"CLOUDFLARE_API_TOKEN": s["api_token"], "CLOUDFLARE_ACCOUNT_ID": s["account_id"], "WRANGLER_SEND_METRICS": "false"}
@@ -190,7 +202,8 @@ def publish(con, cfg, run=subprocess.run, actor: str = "cli") -> dict:
     for r in state["blocked"]:
         con.execute("update demos set url = null where slug = ?", (r["slug"],))
     con.commit()
-    return {"live": len(state["live"]), "published": published, "expired": expired, "blocked": len(state["blocked"])}
+    return {"live": len(state["live"]), "published": published, "expired": expired, "blocked": len(state["blocked"]),
+            "proposals": len(live_proposals)}
 
 
 # ---- sync ----
@@ -230,7 +243,8 @@ def sync(con, cfg, client: httpx.Client | None = None) -> dict:
             raise PreviewError(f"Couldn't reach the preview host: {e}") from None
         received = db.now()
         keys = []
-        for kind, items, field in (("view", data.get("views", []), "slug"), ("unsub", data.get("unsubscribes", []), "token")):
+        for kind, items, field in (("view", data.get("views", []), "slug"), ("unsub", data.get("unsubscribes", []), "token"),
+                                   ("accept", data.get("accepts", []), "slug")):
             for it in items:
                 if isinstance(it, dict) and it.get("key") and it.get(field):
                     con.execute(
@@ -252,7 +266,9 @@ def sync(con, cfg, client: httpx.Client | None = None) -> dict:
 
 def apply_pending(con) -> dict:
     """Apply stored items not yet done. Unsubscribes stay queued until Find & qualify's resolve() exists."""
-    counts = {"views": 0, "opted_out": 0, "unknown": 0, "queued": 0}
+    from leadscout.billing import proposals as props
+
+    counts = {"views": 0, "opted_out": 0, "unknown": 0, "queued": 0, "accepted": 0}
     now = db.now()
     for it in con.execute("select * from preview_items where done_at is null and kind = 'view' order by at").fetchall():
         d = con.execute("select business_id from demos where slug = ?", (it["value"],)).fetchone()
@@ -266,6 +282,12 @@ def apply_pending(con) -> dict:
         note = None if d else "no such demo (forgotten or rebuilt)"
         con.execute("update preview_items set done_at = ?, note = ? where key = ?", (now, note, it["key"]))
     con.commit()
+
+    for it in con.execute("select * from preview_items where done_at is null and kind = 'accept' order by at").fetchall():
+        note = props.apply_accept(con, it["value"], it["at"])
+        counts["accepted"] += note is None or note.startswith("accepted")
+        con.execute("update preview_items set done_at = ?, note = ? where key = ?", (now, note, it["key"]))
+        con.commit()
 
     pending = con.execute("select * from preview_items where done_at is null and kind = 'unsub' order by at").fetchall()
     api = _unsubscribe_api()

@@ -1,4 +1,4 @@
-"""Dashboard routes for sending, deals and hiding wrong-category leads. Replies are in replies.py."""
+"""Dashboard routes for sending and hiding wrong-category leads. Replies are in replies.py; deals in billing.py."""
 
 from urllib.parse import quote
 
@@ -6,9 +6,9 @@ from fastapi import Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from leadscout import config, db
-from leadscout.compliance import lead_is_suppressed
 from leadscout.db import now
-from leadscout.web.app import app, ctx, lead_row, sending_ctx, tpl
+from leadscout.web.app import app, sending_ctx, tpl
+
 
 def _gmail():
     from leadscout.mailer.gmail import Gmail
@@ -73,65 +73,10 @@ def send_resolve():
     return RedirectResponse(f"/?msg={quote(msg)}", status_code=303)
 
 
-# ---- Deals ---------------------------------------------------------------------------------
+# ---- Deals ----------------------------------------------------------------------------------
+# The Deals page and the deal form live in web/billing.py (Show & close). inr is shared by many templates.
 
-def rupees(text: str) -> int | None:
-    digits = "".join(ch for ch in text if ch.isdigit())
-    return int(digits) if digits else None
-
-
-@app.post("/leads/{lead_id}/deal")
-def save_deal(lead_id: str, quote_inr: str = Form(""), paid_inr: str = Form(""), deal_note: str = Form(""), status: str = Form("")):
-    """Saves the amounts and note. The only stage change here is "They replied" for a contacted lead; meeting, proposal,
-    won and lost go through the pipeline board (crm/pipeline.py), which checks the move and logs stage_changed (C6, C7)."""
-    con = db.connect()
-    lead_row(lead_id)
-    con.execute(
-        "update leads set quote_inr = ?, paid_inr = ?, deal_note = ?, updated_at = ? where business_id = ?",
-        (rupees(quote_inr), rupees(paid_inr), deal_note.strip() or None, now(), lead_id),
-    )
-    if status == "replied" and not lead_is_suppressed(con, lead_id):
-        con.execute("update leads set status = 'replied' where business_id = ? and status = 'contacted'", (lead_id,))
-    con.commit()
-    return RedirectResponse(f"/leads/{lead_id}?saved=deal#deal", status_code=303)
-
-
-@app.get("/deals", response_class=HTMLResponse)
-def deals(request: Request):
-    con = db.connect()
-    rows = con.execute(
-        """select b.id, b.name, b.area, l.status, l.quote_inr, l.paid_inr, l.deal_note, l.won_at, l.updated_at
-           from leads l join businesses b on b.id = l.business_id
-           where l.quote_inr is not null or l.paid_inr is not null or l.status in ('won', 'replied', 'meeting', 'proposal')
-           order by case l.status when 'won' then 0 when 'proposal' then 1 when 'meeting' then 2 when 'replied' then 3 else 4 end, l.updated_at desc"""
-    ).fetchall()
-    won = [r for r in rows if r["status"] == "won"]
-    talking = [r for r in rows if r["status"] in ("replied", "meeting", "proposal")]
-    totals = {
-        "won": len(won),
-        "won_value": sum(r["quote_inr"] or 0 for r in won),
-        "paid": sum(r["paid_inr"] or 0 for r in rows),
-        "due": sum(max((r["quote_inr"] or 0) - (r["paid_inr"] or 0), 0) for r in won),
-        "talking": len(talking),
-        "talking_value": sum(r["quote_inr"] or 0 for r in talking),
-    }
-    return tpl.TemplateResponse(request, "deals.html", ctx(request, nav="deals", rows=rows, t=totals))
-
-
-def inr(n) -> str:
-    """Indian digit grouping: 125000 -> ₹1,25,000."""
-    if n is None:
-        return ""
-    s = str(int(n))
-    head, tail = s[:-3], s[-3:]
-    groups = []
-    while len(head) > 2:
-        groups.insert(0, head[-2:])
-        head = head[:-2]
-    if head:
-        groups.insert(0, head)
-    return "₹" + ",".join(groups + [tail])
-
+from leadscout.billing import inr, rupees  # noqa: E402,F401 (rupees: tests import it from here)
 
 tpl.env.filters["inr"] = inr
 

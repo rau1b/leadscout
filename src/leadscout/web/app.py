@@ -505,3 +505,4 @@ from leadscout.web import whatsapp as whatsapp_area  # noqa: E402,F401
 from leadscout.web import replies as replies_area  # noqa: E402,F401
 from leadscout.web import health  # noqa: E402,F401
 from leadscout.web import pipeline  # noqa: E402,F401
+from leadscout.web import billing  # noqa: E402,F401
