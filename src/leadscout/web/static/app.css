@@ -93,6 +93,7 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 .rail nav a:hover { background: var(--rail-hover); }
 .rail nav a[aria-current="page"] { background: var(--active); color: var(--active-text); font-weight: 600; }
 .rail nav small { font-size: 14.5px; color: var(--rail-quiet); }
+.rail nav small.due-n { color: var(--ink); background: var(--linen); border: 1px solid var(--ink); border-radius: 999px; padding: 0 6px; }
 .rail nav a[aria-current="page"] small { color: var(--active-text); }
 .rail .foot { position: absolute; bottom: var(--s5); left: var(--s5); right: var(--s5); font-size: 14.5px; color: var(--rail-quiet); }
 
