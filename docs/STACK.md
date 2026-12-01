@@ -119,6 +119,8 @@ How it works: after each area search is scored, leads at or above the minimum sc
 - Pauses itself if more than 5% of the last 40 first emails bounced.
 - Every send checks the hashed opt-out list first.
 
+Every email carries a `List-Unsubscribe` mailto. Web unsubscribe links (`<[preview] base_url>/u/<token>`, with RFC 8058 one-click, and the same link on the email's opt-out line) go out only from the laptop that runs `leadscout demos sync`: `[preview] base_url` is set and `PREVIEW_SYNC_SECRET` is in its `.env`. Tokens live in the sending laptop's database (`unsubscribe_tokens`, contract C4), so only that laptop can turn a click back into an opt-out. Anywhere else, emails carry the mailto only.
+
 ## Database migrations
 
 The schema lives in numbered SQL files in `src/leadscout/migrations/`. A database records each migration it has had by name, the file name without its number (`0004_demos.sql` is `demos`), in the `schema_migrations` table. `db.connect()` applies every file whose name isn't recorded yet, in number order, once per process, each in its own transaction. So renumbering a file after the two tracks clash never runs it twice, and a file that lands with a lower number than one already applied still runs. `pragma user_version` keeps the highest number applied, for older code and for backup names.

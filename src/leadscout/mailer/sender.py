@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from leadscout.compliance import in_window, is_opted_out, is_suppressed, opt_out, suppress
 from leadscout.config import IST
 from leadscout.db import get_meta, now, set_meta
+from leadscout.outreach import unsubscribe
 from leadscout.pitch import templates
 
 
@@ -101,6 +102,9 @@ def send_one(con, cfg, gmail, item: dict, dry_run: bool = False) -> str:
             kw = {"thread_id": item["thread_id"], "in_reply_to": ref, "unsubscribe": s["email"]}
         else:
             args, kw = (item["email"], item["subject"], item["body"], sender), {"unsubscribe": s["email"]}
+        if url := unsubscribe.link(con, cfg, item["business_id"]):  # only when this laptop syncs the preview host
+            args = (args[0], args[1], unsubscribe.with_link(args[2], url), args[3])
+            kw["unsubscribe_url"] = url
     except Exception:
         release()  # failed before anything went to Gmail
         raise

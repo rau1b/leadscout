@@ -106,14 +106,16 @@ class Gmail:
         return self.s.get(f"{API}/profile").json()["emailAddress"]
 
     def send(self, to: str, subject: str, body: str, sender: str, thread_id: str | None = None, in_reply_to: str | None = None,
-             unsubscribe: str | None = None) -> dict:
+             unsubscribe: str | None = None, unsubscribe_url: str | None = None) -> dict:
         msg = EmailMessage()
         msg["To"] = to
         msg["From"] = sender
         msg["Subject"] = subject
         if unsubscribe:
             # Gmail and others show an "Unsubscribe" button; it emails us, and unsubscribe_requests() picks that up.
-            msg["List-Unsubscribe"] = f"<mailto:{unsubscribe}?subject=unsubscribe>"
+            msg["List-Unsubscribe"] = f"<mailto:{unsubscribe}?subject=unsubscribe>" + (f", <{unsubscribe_url}>" if unsubscribe_url else "")
+            if unsubscribe_url:  # RFC 8058: the button posts to the preview host, and `demos sync` brings it back (C4)
+                msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
         if in_reply_to:
             msg["In-Reply-To"] = in_reply_to
             msg["References"] = in_reply_to
