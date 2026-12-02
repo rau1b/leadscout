@@ -86,3 +86,7 @@ base_url = ""            # e.g. "https://demo.yourstudio.in"
 worker_name = "leadscout-preview"
 account_id = ""          # Cloudflare dashboard, right-hand side of any domain's overview page
 kv_namespace_id = ""     # from `npx wrangler kv namespace create EVENTS`, run in the preview folder
+
+[app]
+# Basic mode: set show_extras = false to hide Pipeline, Deals and Demos (nothing is deleted). Missing means true.
+# show_extras = false

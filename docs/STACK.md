@@ -63,6 +63,10 @@ A link is judged by where it lands: a short link that ends on Google search, a b
 
 The total is their weighted mean (`[scoring.weights]`, defaults in `config.py`) and goes into `leads.score`, so `min_score`, pitch selection and the Leads list work as before. The four parts, the reasons and the weights version go into `scores`, one row per business. A lead with Need 0 is excluded ("Nothing measured to fix"). Google's numbers are never stored, only reasons like "Well reviewed on Google".
 
+## Basic mode
+
+`[app] show_extras = false` in config.toml (or untick "Show extras" on the Settings page) hides Show & close's extras: the Pipeline, Deals and Demos nav links; their pages and forms (`/pipeline`, `/deals`, `/packages`, `/demos`, `/tasks/...`, and a lead's `deal`, `proposal`, `tasks` and `notes` posts), which return 404; and the lead page's Deal, Tasks, Notes and Timeline panels. Nothing is deleted, no migration changes, and the CLI is unchanged. A lead already in meeting, proposal, won or lost still shows that status. A config without the key shows everything; the example keeps the line commented out so tests and new copies see the extras.
+
 ## Health page
 
 `/health` (`web/health.py`) shows whether the outreach inbox is safe to keep using. It's read-only and makes no network calls on load.
