@@ -74,8 +74,10 @@
   </div>
 
   <div class="side">
+    {% if extras_on() %}
     {% include "_deal.html" %}
     {% include "_crm_lead.html" %}
+    {% endif %}
     {% include "_scores.html" %}
     {% include "_findings.html" %}
     <section>

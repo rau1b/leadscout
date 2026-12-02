@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 from pathlib import Path
@@ -67,6 +68,8 @@ async def lifespan(_app):
 app = FastAPI(title="LeadScout", lifespan=lifespan)
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+# Show & close's dashboard pages and forms, off in basic mode. The public preview host is a separate Worker, not here.
+EXTRAS_PATHS = re.compile(r"^/(pipeline|deals|packages|demos|tasks)(/|$)|^/leads/[^/]+/(deal|proposal|tasks|notes)/?$")
 
 
 @app.middleware("http")
@@ -89,6 +92,9 @@ async def local_only(request: Request, call_next):
             origin = f"{parts.scheme}://{parts.netloc}"
         if origin is not None and origin not in allowed:
             return PlainTextResponse("Blocked a form sent from another website.", status_code=403)
+    if EXTRAS_PATHS.match(request.url.path) and not extras_on():
+        return HTMLResponse('<p>Not found: the extras (Pipeline, Deals, Demos) are off. '
+                            'Turn them on in <a href="/settings">Settings</a>.</p>', status_code=404)
     return await call_next(request)
 
 
@@ -101,6 +107,14 @@ STATUS_LABELS = {
     "send_failed": "Send failed",
 }
 tpl.env.globals.update(status_labels=STATUS_LABELS, site_labels=LABELS)
+
+
+def extras_on() -> bool:
+    """[app] show_extras: basic mode hides Show & close's Pipeline, Deals and Demos (hidden, never deleted)."""
+    return bool(config.load().app["show_extras"])
+
+
+tpl.env.globals["extras_on"] = extras_on
 tpl.env.filters["nicecat"] = lambda c: (c or "").replace("_", " ").capitalize()
 tpl.env.filters["fromjson"] = lambda s: __import__("json").loads(s) if s else {}
 tpl.env.filters["hm"] = lambda s: s[11:16] if s else ""

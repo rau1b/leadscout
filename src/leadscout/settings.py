@@ -15,6 +15,7 @@ from leadscout.config import IST
 
 TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+OPTIONAL_TEXT = {"phone", "portfolio"}  # left out of the signature when blank (templates.signature)
 TEXT = [("sender", k) for k in ("name", "business", "email", "phone", "city", "portfolio")] + [("pitch", "offer"), ("pitch", "pitch_line")]
 # name -> (section, key, lowest, highest): whole numbers the form edits as they are.
 INTS = {
@@ -50,6 +51,7 @@ def form_values(raw: dict) -> dict:
     v = {f"{s}.{k}": str(_get(raw, s, k)) for s, k in TEXT}
     v |= {name: str(_get(raw, s, k, defaults.get(s, {}).get(k, ""))) for name, (s, k, _, _) in INTS.items()}
     v["enrich.places_enabled"] = bool(defaults["enrich"]["places_enabled"])
+    v["app.show_extras"] = "1" if config.Config(raw).app["show_extras"] else ""  # as a ticked box posts it
     sc = raw.get("sending", {})
     v |= {
         "sending.window_start": sc.get("window_start", ""),
@@ -90,7 +92,7 @@ def parse(form, base: dict) -> tuple[dict, dict]:
 
     for s, k in TEXT:
         value = (form.get(f"{s}.{k}") or "").strip()
-        if not value:
+        if not value and k not in OPTIONAL_TEXT:
             errors[f"{s}.{k}"] = "Fill this in."
         put(s, k, value)
     email = raw["sender"]["email"]
@@ -159,6 +161,9 @@ def parse(form, base: dict) -> tuple[dict, dict]:
     put("scoring", "high_value", _lines(form.get("scoring.high_value") or ""))
     put("scoring", "excluded", _lines(form.get("scoring.excluded") or ""))
     put("enrich", "places_enabled", form.get("enrich.places_enabled") == "1")
+    show = form.get("app.show_extras") == "1"
+    if not show or "show_extras" in base.get("app", {}):  # missing means true: don't write the default into config.toml
+        put("app", "show_extras", show)
     for section in OPTIONAL:
         if section not in base and raw.get(section) == getattr(config.Config({}), section):
             raw.pop(section)  # still the defaults: leave the section out of config.toml

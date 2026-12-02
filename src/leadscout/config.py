@@ -74,6 +74,11 @@ class Config:
         return {"keep_days": 14} | self.raw.get("backups", {})
 
     @property
+    def app(self) -> dict:
+        """Dashboard-wide switches. A config without [app] (most tests, other people's configs) shows everything."""
+        return {"show_extras": True} | self.raw.get("app", {})
+
+    @property
     def enrich(self) -> dict:
         return {"places_enabled": False, "monthly_request_cap": 1000, "min_score_to_enrich": 50} | self.raw.get("enrich", {})
 

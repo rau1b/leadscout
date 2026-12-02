@@ -41,7 +41,7 @@
       {{ field("sender.name", "Your name") }}
       {{ field("sender.business", "Business") }}
       {{ field("sender.email", "Gmail address", "email", "The account LeadScout sends from.", extra='autocomplete="email"') }}
-      {{ field("sender.phone", "Phone", "tel", "Indian number, e.g. +91 98765 43210.", extra='autocomplete="tel"') }}
+      {{ field("sender.phone", "Phone", "tel", "Optional: leave blank to keep it out of emails. Indian number, e.g. +91 98765 43210.", extra='autocomplete="tel"') }}
       {{ field("sender.city", "City", hint="Pitches to this city say \"here in\" it.") }}
       {{ field("sender.portfolio", "Portfolio link", "url") }}
     </div>
@@ -103,6 +103,11 @@
         <p class="keyline">{% if has_key %}<b class="ok">Set</b> in <code>.env</code>.{% else %}<b>Not set.</b> Add <code>GOOGLE_API_KEY=...</code> to <code>.env</code> for speed scores (free; see the README).{% endif %}
           Keys and the Gmail login never go on this page.</p>
       </div>
+      <fieldset class="field wide">
+        <legend>Basic mode</legend>
+        <label class="check"><input type="checkbox" name="app.show_extras" value="1" {% if v.get('app.show_extras') in (true, 'True', '1') %}checked{% endif %}> Show extras (Pipeline, Deals, Demos)</label>
+        <p class="hint">Off hides those pages and the lead page's Deal, Tasks and Notes panels. Nothing is deleted; tick it to bring them back.</p>
+      </fieldset>
       <fieldset class="field wide">
         <legend>Google Places for your best leads</legend>
         <label class="check"><input type="checkbox" name="enrich.places_enabled" value="1" {% if v.get('enrich.places_enabled') in (true, 'True', '1') %}checked{% endif %}> Look up review counts and open status on Google</label>
