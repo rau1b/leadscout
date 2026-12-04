@@ -3,12 +3,14 @@
 import asyncio
 import logging
 import re
+from collections import Counter
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 from pathlib import Path
+from typing import Annotated
 from urllib.parse import quote, urlsplit
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -172,6 +174,18 @@ def headline(r) -> str:
     return reasons[0] if reasons else "Working site"
 
 
+def problem(r) -> str:
+    """The headline as a fixed type with no numbers, for the What's wrong filter."""
+    h = headline(r)
+    if h.startswith("Loads in"):
+        return "Slow on mobile"
+    if h.startswith("Speed score"):
+        return "Low speed score"
+    if r["site_class"] == "real" and h not in ("Certificate problem, some browsers may warn", "Not mobile-friendly", "No HTTPS"):
+        return "Other issues on a working site"
+    return h
+
+
 tpl.env.filters["headline"] = headline
 
 
@@ -249,12 +263,17 @@ def today(request: Request, msg: str = ""):
 
 
 @app.get("/leads", response_class=HTMLResponse)
-def leads(request: Request, status: str = "active", q: str = "", sort: str = "score", has_email: int = 0, area: str = ""):
+def leads(request: Request, status: str = "active", q: str = "", sort: str = "score", has_email: int = 0, area: str = "", category: Annotated[list[str] | None, Query()] = None,
+          wrong: Annotated[list[str] | None, Query()] = None):
+    category, wrong = category or [], wrong or []
     con = db.connect()
     where, args = [], []
     if area:
         where.append("b.area = ?")
         args.append(area)
+    if category:
+        where.append(f"b.category in ({', '.join('?' * len(category))})")
+        args += category
     if status == "active":
         where.append("l.status not in ('excluded', 'opted_out', 'bounced', 'lost', 'hidden')")
     elif status != "all":
@@ -266,10 +285,15 @@ def leads(request: Request, status: str = "active", q: str = "", sort: str = "sc
     if has_email:
         where.append("l.email is not null")
     order = {"score": "l.score desc", "name": "b.name", "updated": "l.updated_at desc"}.get(sort, "l.score desc")
-    sql = LEAD_SQL + (" where " + " and ".join(where) if where else "") + f" order by {order} limit 500"
+    sql = LEAD_SQL + (" where " + " and ".join(where) if where else "") + f" order by {order}"
     rows = con.execute(sql, args).fetchall()
+    problems = Counter(problem(r) for r in rows).most_common()  # counts before this filter, so every type stays pickable
+    if wrong:
+        rows = [r for r in rows if problem(r) in wrong]
+    rows = rows[:500]
     return tpl.TemplateResponse(
-        request, "leads.html", ctx(request, nav={"replied": "replies", "opted_out": "optouts"}.get(status, "leads"), rows=rows, status=status, q=q, sort=sort, has_email=has_email, area=area, areas=area_options(con))
+        request, "leads.html", ctx(request, nav={"replied": "replies", "opted_out": "optouts"}.get(status, "leads"), rows=rows, status=status, q=q, sort=sort, has_email=has_email, area=area, areas=area_options(con),
+            category=category, categories=category_options(con, area), wrong=wrong, problems=problems)
     )
 
 
@@ -460,6 +484,14 @@ def optout(lead_id: str):
     con.execute("update leads set status = 'opted_out', updated_at = ? where business_id = ?", (now(), lead_id))
     con.commit()
     return RedirectResponse(f"/leads/{lead_id}?saved=optout", status_code=303)
+
+
+def category_options(con, area: str = "") -> list:
+    """Categories with their lead counts (within the chosen area), for the category filter."""
+    sql = """select b.category, count(*) n from leads l join businesses b on b.id = l.business_id
+             where b.category is not null and l.status != 'excluded'""" + (" and b.area = ?" if area else "") + """
+             group by b.category order by n desc, b.category"""
+    return con.execute(sql, (area,) if area else ()).fetchall()
 
 
 def area_options(con, status: str | None = None) -> list:

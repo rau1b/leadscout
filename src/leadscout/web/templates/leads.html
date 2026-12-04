@@ -3,20 +3,37 @@
 {% block main %}
 <div class="head"><h1>{% if status == 'replied' %}Replies{% elif status == 'opted_out' %}Opt-outs{% elif status == 'hidden' %}Hidden leads{% else %}Leads{% endif %}{% if area %} in {{ area }}{% endif %}</h1><span class="meta">{{ rows|length }} shown</span></div>
 
+{% set cat_qs %}{% for c in category %}&category={{ c|urlencode }}{% endfor %}{% for w in wrong %}&wrong={{ w|urlencode }}{% endfor %}{% endset %}
+{% macro picker(name, all_label, noun, labels, values, counts, picked) %}
+<details class="catpick">
+  <summary class="btn quiet">{% if picked %}{{ picked|length }} {{ noun }}{% else %}{{ all_label }}{% endif %} ▾</summary>
+  <div class="catpanel">
+    <label class="sr-only" for="{{ name }}-q">Find</label>
+    <input id="{{ name }}-q" type="search" placeholder="Find" autocomplete="off"
+           oninput="const v = this.value.toLowerCase(); this.closest('.catpanel').querySelectorAll('li').forEach(li => li.hidden = !li.textContent.toLowerCase().includes(v))">
+    <ul>
+      {% for i in range(values|length) %}<li><label class="check"><input type="checkbox" name="{{ name }}" value="{{ values[i] }}" {% if values[i] in picked %}checked{% endif %}> {{ labels[i] }} <small>{{ counts[i] }}</small></label></li>{% endfor %}
+    </ul>
+    <div class="catact"><button class="btn small">Apply</button>{% if picked %} <button type="button" class="btn quiet small" onclick="this.closest('.catpanel').querySelectorAll('input[type=checkbox]').forEach(b => b.checked = false); this.form.submit()">Clear</button>{% endif %}</div>
+  </div>
+</details>
+{% endmacro %}
 {% set tabs = [('active', 'Active'), ('new', 'New'), ('drafted', 'Drafted'), ('approved', 'Approved'), ('contacted', 'Contacted'), ('replied', 'Replied'), ('won', 'Won'), ('lost', 'Lost'), ('opted_out', 'Opted out'), ('excluded', 'Excluded'), ('hidden', 'Hidden'), ('all', 'All')] %}
 <nav class="tabs" aria-label="Filter by status">
   {% for key, label in tabs %}
-  <a href="?status={{ key }}&q={{ q|urlencode }}&sort={{ sort }}&has_email={{ has_email }}&area={{ area|urlencode }}" {% if status == key %}aria-current="page"{% endif %}>{{ label }}{% if key in counts %}<small>{{ counts[key] }}</small>{% endif %}</a>
+  <a href="?status={{ key }}&q={{ q|urlencode }}&sort={{ sort }}&has_email={{ has_email }}&area={{ area|urlencode }}{{ cat_qs }}" {% if status == key %}aria-current="page"{% endif %}>{{ label }}{% if key in counts %}<small>{{ counts[key] }}</small>{% endif %}</a>
   {% endfor %}
 </nav>
 <div class="filters">
   <form method="get">
     <input type="hidden" name="status" value="{{ status }}"><input type="hidden" name="sort" value="{{ sort }}">
     <label class="sr-only" for="area">Area</label>
-    <select id="area" name="area" onchange="this.form.submit()">
+    <select id="area" name="area" onchange="this.form.querySelectorAll('[name=category], [name=wrong]').forEach(b => b.checked = false); this.form.submit()">
       <option value="">All areas</option>
       {% for a in areas %}<option value="{{ a.area }}" {% if a.area == area %}selected{% endif %}>{{ a.area }} ({{ a.n }})</option>{% endfor %}
     </select>
+    {{ picker('category', 'All categories', 'categories', categories|map(attribute='category')|map('nicecat')|list, categories|map(attribute='category')|list, categories|map(attribute='n')|list, category) }}
+    {{ picker('wrong', "Any problem", 'problems', problems|map(attribute=0)|list, problems|map(attribute=0)|list, problems|map(attribute=1)|list, wrong) }}
     <label class="sr-only" for="q">Search</label>
     <input id="q" type="search" name="q" value="{{ q }}" placeholder="Search name, category or area">
     <label class="check"><input type="checkbox" name="has_email" value="1" {% if has_email %}checked{% endif %} onchange="this.form.submit()"> Has email</label>
@@ -27,9 +44,9 @@
 {% if rows %}
 <div class="tablewrap"><table>
   <thead><tr>
-    <th><a href="?status={{ status }}&q={{ q|urlencode }}&has_email={{ has_email }}&area={{ area|urlencode }}&sort=name" {% if sort == 'name' %}aria-sort="ascending"{% endif %}>Business</a></th>
+    <th><a href="?status={{ status }}&q={{ q|urlencode }}&has_email={{ has_email }}&area={{ area|urlencode }}{{ cat_qs }}&sort=name" {% if sort == 'name' %}aria-sort="ascending"{% endif %}>Business</a></th>
     <th class="hide-sm">Category</th>{% if not area %}<th class="hide-sm">Searched area</th>{% endif %}<th>What's wrong</th>
-    <th class="num"><a href="?status={{ status }}&q={{ q|urlencode }}&has_email={{ has_email }}&area={{ area|urlencode }}&sort=score" {% if sort == 'score' %}aria-sort="descending"{% endif %}>Score</a></th>
+    <th class="num"><a href="?status={{ status }}&q={{ q|urlencode }}&has_email={{ has_email }}&area={{ area|urlencode }}{{ cat_qs }}&sort=score" {% if sort == 'score' %}aria-sort="descending"{% endif %}>Score</a></th>
     <th class="hide-sm">Email</th><th>Status</th>
   </tr></thead>
   <tbody>
